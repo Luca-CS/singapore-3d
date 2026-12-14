@@ -162,7 +162,7 @@ private:
 	FVector2D ShopCentreLocal = FVector2D(1e9, 1e9);
 	bool bShopsPending = false;
 	bool IsStreamingBusy() const { return bLoadingWorld || PendingCells.Num() > 0 || bClipDirty || bWantsMoreCells || bWantsMoreWater || HiddenCells.Num() > 0; }
-	bool bWantsMoreWater = false;
+	bool bWantsMoreWater = true; // vrai tant qu'un passage complet sur les plans d'eau n'a pas eu lieu
 	FVector2D WindowCentre = FVector2D(1e12, 1e12);
 	/** Cellules construites mais cachées tant que leur découpe n'est pas appliquée aux tuiles. */
 	TSet<FIntPoint> HiddenCells;
