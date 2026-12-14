@@ -15,7 +15,15 @@ public class SingaporeRTX : ModuleRules
 			"RHI",
 			"RenderCore",
 			"EnhancedInput",
-			"CesiumRuntime"
+			"CesiumRuntime",
+			"Json",
+			"JsonUtilities",
+			"ProceduralMeshComponent",
+			"MeshDescription",
+			"StaticMeshDescription",
+			"Slate",
+			"SlateCore",
+			"UMG"
 		});
 	}
 }

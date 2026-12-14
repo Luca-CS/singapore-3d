@@ -1,12 +1,19 @@
-"""Monte (ou remet à jour) le niveau /Game/Maps/Singapore : jalon 1 de SPEC §9.
+"""Monte (ou remet à jour) le niveau /Game/Maps/Singapore : jalons 1 et 3 de SPEC §9.
 
 Idempotent : relancer le script ne duplique rien, il réapplique les réglages.
 Lancement sans ouvrir l'éditeur :
   UnrealEditor-Cmd.exe <projet>.uproject -run=pythonscript -script=<ce fichier> -unattended
 """
+import os
+import sys
+
 import unreal
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import build_street_materials  # noqa: E402
+
 MAP = "/Game/Maps/Singapore"
+NIGHT_MATERIAL_DIR, NIGHT_MATERIAL_NAME = "/Game/Materials", "PP_SingaporeNight"
 ORIGIN_LON, ORIGIN_LAT, ORIGIN_HEIGHT = 103.8510, 1.2840, 0.0  # SPEC KICKOFF étape 1.3
 
 level_editor = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -49,6 +56,84 @@ def set_props(obj, **props):
             unreal.log_warning("[setup_level] propriété ignorée %s.%s : %s" % (obj.get_class().get_name(), name, exc))
 
 
+def enum_value(enum, *names):
+    for name in names:
+        if hasattr(enum, name):
+            return getattr(enum, name)
+    raise AttributeError("%s : aucune valeur parmi %s" % (enum, names))
+
+
+def build_night_material():
+    """Matériau de post-process de nuit (fenêtres + étoiles) autour de Shaders/PP_SingaporeNight.hlsl."""
+    mel = unreal.MaterialEditingLibrary
+    path = NIGHT_MATERIAL_DIR + "/" + NIGHT_MATERIAL_NAME
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        mat = unreal.EditorAssetLibrary.load_asset(path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        tools = unreal.AssetToolsHelpers.get_asset_tools()
+        mat = tools.create_asset(NIGHT_MATERIAL_NAME, NIGHT_MATERIAL_DIR, unreal.Material, unreal.MaterialFactoryNew())
+
+    set_props(mat, material_domain=unreal.MaterialDomain.MD_POST_PROCESS,
+              # Avant la profondeur de champ, donc avant TSR : l'anticrénelage temporel lisse les
+              # fenêtres procédurales (après TSR, elles scintillaient en mouvement).
+              blendable_location=enum_value(unreal.BlendableLocation, "BL_SCENE_COLOR_BEFORE_DOF",
+                                            "SCENE_COLOR_BEFORE_DOF", "BL_BEFORE_TRANSLUCENCY"))
+
+    hlsl = unreal.Paths.combine([unreal.Paths.project_dir(), "Shaders", NIGHT_MATERIAL_NAME + ".hlsl"])
+    with open(hlsl, encoding="utf-8") as f:
+        code = f.read()
+
+    custom = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -300, 0)
+    custom.set_editor_property("code", code)
+    custom.set_editor_property("description", "SingaporeNight")
+    custom.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    names = ["SceneColor", "Normal", "Stencil", "Depth", "WorldPos", "CamVec",
+             "NightFactor", "WindowIntensity", "StarIntensity", "GroundZ", "StarAngle", "StarAxis",
+             "BaseColor", "CityAmbient"]
+    inputs = []
+    for name in names:
+        custom_input = unreal.CustomInput()
+        custom_input.set_editor_property("input_name", name)
+        inputs.append(custom_input)
+    custom.set_editor_property("inputs", inputs)
+
+    y = [-600]
+
+    def node(cls, **props):
+        y[0] += 110
+        expr = mel.create_material_expression(mat, cls, -800, y[0])
+        for key, value in props.items():
+            expr.set_editor_property(key, value)
+        return expr
+
+    sources = {
+        "SceneColor": (node(unreal.MaterialExpressionSceneTexture, scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0), "Color"),
+        "Normal": (node(unreal.MaterialExpressionSceneTexture, scene_texture_id=unreal.SceneTextureId.PPI_WORLD_NORMAL), "Color"),
+        "Stencil": (node(unreal.MaterialExpressionSceneTexture, scene_texture_id=unreal.SceneTextureId.PPI_CUSTOM_STENCIL), "Color"),
+        "Depth": (node(unreal.MaterialExpressionSceneDepth), ""),
+        "WorldPos": (node(unreal.MaterialExpressionWorldPosition), ""),
+        "CamVec": (node(unreal.MaterialExpressionCameraVectorWS), ""),
+        "BaseColor": (node(unreal.MaterialExpressionSceneTexture, scene_texture_id=unreal.SceneTextureId.PPI_BASE_COLOR), "Color"),
+    }
+    defaults = {"NightFactor": 0.0, "WindowIntensity": 1.2, "StarIntensity": 0.5, "GroundZ": 1200.0, "StarAngle": 0.0,
+                "CityAmbient": 0.08}
+    for name, value in defaults.items():
+        sources[name] = (node(unreal.MaterialExpressionScalarParameter, parameter_name=name, default_value=value), "")
+    sources["StarAxis"] = (node(unreal.MaterialExpressionVectorParameter, parameter_name="StarAxis",
+                                default_value=unreal.LinearColor(0.0, -1.0, 0.0, 0.0)), "")
+
+    for name in names:
+        expr, output = sources[name]
+        if not mel.connect_material_expressions(expr, output, custom, name):
+            unreal.log_warning("[setup_level] connexion impossible : " + name)
+    mel.connect_material_property(custom, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    log("matériau de nuit construit : " + path)
+    return mat
+
+
 def setup():
     open_or_create_map()
 
@@ -70,7 +155,9 @@ def setup():
     # Tuiles Google (asset ion 2275207) ; le token est lu par la classe C++ dans Secrets.local.ini.
     tiles_class = unreal.load_class(None, "/Script/SingaporeRTX.SingaporeGoogleTiles")
     tiles = ensure(tiles_class, "GoogleTiles")
-    set_props(tiles, create_physics_meshes=True, georeference=geo)
+    # Collisions double face : la couche rue trace vers le haut depuis sous le sol pour trouver
+    # la chaussée sous les viaducs et les auvents (SPEC §4b).
+    set_props(tiles, create_physics_meshes=True, georeference=geo, enable_double_sided_collisions=True)
 
     # Soleil réel (position calculée par Cesium) + Sky Atmosphere, heure de spawn 18:15 SGT.
     sun = ensure(unreal.CesiumSunSky, "CesiumSunSky")
@@ -86,15 +173,26 @@ def setup():
     set_props(component(fog, unreal.ExponentialHeightFogComponent),
               fog_density=0.02, fog_height_falloff=0.05, enable_volumetric_fog=True)
 
-    # Post-process global (exposition auto bornée pour garder une nuit lisible).
+    # Post-process global. Plancher d'exposition à EV100 1,5 : sans lui, l'œil virtuel s'adapte au
+    # clair de lune (~0,1 cd/m²) et la nuit ressemble au jour ; avec, seules les zones éclairées ressortent.
     post = ensure(unreal.PostProcessVolume, "GlobalPostProcess")
     set_props(post, unbound=True)
     settings = post.get_editor_property("settings")
     set_props(settings,
-              override_auto_exposure_min_brightness=True, auto_exposure_min_brightness=-2.0,
+              override_auto_exposure_min_brightness=True, auto_exposure_min_brightness=1.5,
               # Plage couverte par Lumen : voir r.EyeAdaptation.CachedLightingPreExposure (DefaultEngine.ini).
               override_auto_exposure_max_brightness=True, auto_exposure_max_brightness=14.0)
+    # Fenêtres procédurales et étoiles (jalon 3) ; ASingaporeEnvironment en fait une instance dynamique.
+    blendable = unreal.WeightedBlendable()
+    blendable.set_editor_property("weight", 1.0)
+    blendable.set_editor_property("object", build_night_material())
+    blendables = unreal.WeightedBlendables()
+    blendables.set_editor_property("array", [blendable])
+    set_props(settings, weighted_blendables=blendables)
     set_props(post, settings=settings)
+
+    # Matériaux de la couche rue (jalons 5 à 9), chargés par chemin à l'exécution.
+    build_street_materials.build_all()
 
     # Le token est retiré avant la sauvegarde par ASingaporeGoogleTiles::PreSave.
     level_editor.save_current_level()

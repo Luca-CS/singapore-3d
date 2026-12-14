@@ -17,7 +17,8 @@ struct FSingaporeViewpoint;
 /**
  * Vol créatif (SPEC §3) : ZQSD/WASD, Espace/Shift, Ctrl ×4, molette 2–1 500 m/s,
  * inertie légère, pas de roulis, verticale locale (géoréférence Cesium),
- * collisions par sweep sphérique avec glissement, téléportations 1–9, heure [ ].
+ * collisions par sweep sphérique avec glissement, téléportations 1–9, heure [ ],
+ * T pour faire défiler le temps, C pour couper ou remettre le clipping (SPEC §4f).
  */
 UCLASS()
 class SINGAPORERTX_API ASingaporeFlightPawn : public APawn
@@ -43,6 +44,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Singapore")
 	double GetSpeedSetting() const { return SpeedMps; }
+
+	bool IsTimeLapse() const { return bTimeLapse; }
+	void SetTimeLapse(bool bEnabled) { bTimeLapse = bEnabled; }
 
 	UPROPERTY(EditAnywhere, Category = "Flight", meta = (Units = "MetersPerSecond"))
 	double MinSpeedMps = 2.0;
@@ -78,6 +82,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Time")
 	double TimeStepHours = 0.5;
 
+	/** Touche T : le temps défile à cette vitesse (heures de jeu par seconde réelle). */
+	UPROPERTY(EditAnywhere, Category = "Time")
+	double TimeLapseHoursPerSecond = 0.1;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -99,7 +107,11 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> SpeedAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> TimeAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ScreenshotAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> ClippingAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> TimeLapseAction;
 	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> TeleportActions;
+	/** Touches d'interface : Échap, F1, M, H, flèches, Entrée, virgule, point-virgule. */
+	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> InterfaceActions;
 
 	void CreateInputObjects();
 
@@ -111,7 +123,11 @@ private:
 	void OnSpeed(const FInputActionValue& Value);
 	void OnTime(const FInputActionValue& Value);
 	void OnScreenshot(const FInputActionValue& Value);
+	void OnClipping(const FInputActionValue& Value);
+	void OnTimeLapse(const FInputActionValue& Value);
 	void OnTeleport(const FInputActionInstance& Instance);
+	void OnInterfaceKey(const FInputActionInstance& Instance);
+	bool IsMenuOpen() const;
 
 	ACesiumGeoreference* GetGeoreference() const;
 	ACesiumSunSky* GetSunSky() const;
@@ -135,6 +151,7 @@ private:
 	double Pitch = 0.0;
 
 	double LocalTimeHours = 18.25;
+	bool bTimeLapse = false;
 
 	// Capture automatique (tests visuels) :
 	//   -AutoShot [-ShotView=0..9] [-ShotHour=18.25] [-ShotFile=Nom] [-ShotMaxWait=240]
@@ -149,4 +166,11 @@ private:
 	double AutoShotQuitAt = -1.0;
 	FString AutoShotFile = TEXT("AutoShot");
 	TArray<FString> AutoShotCommands;
+	bool bAutoShotClip = false;
+	bool bAutoShotInputDisabled = false;
+	// Rafale : -ShotSeq=N images (une toutes les 3 frames), -ShotMove=m/s pour avancer pendant la rafale.
+	int32 AutoShotSeqCount = 0;
+	int32 AutoShotSeqIndex = -1;
+	int32 AutoShotSeqFrame = 0;
+	double AutoShotMoveMps = 0.0;
 };

@@ -5,6 +5,11 @@ param(
     [double]$Hour = 18.25,     # heure SGT décimale
     [string]$Name = "AutoShot",
     [int]$MaxWait = 240,
+    [switch]$Clip,             # bascule le clipping (touche C) avant la capture : le coupe si la couche rue est active
+    [string]$At = "",          # point de vue libre « lon,lat,hauteur,cap,tangage »
+    [switch]$NoStreet,         # tuiles seules, sans couche rue ni trafic
+    [int]$Seq = 0,             # rafale de N images après la capture (contrôle dynamique, voir tools/flicker.py)
+    [double]$Move = 0,         # vitesse d'avance pendant la rafale (m/s)
     [string]$Exec = "",        # commandes console de diagnostic, séparées par « ; »
     [string]$EngineDir = "F:\Epic Games\UE_5.8"
 )
@@ -19,6 +24,10 @@ $hourArg = $Hour.ToString([Globalization.CultureInfo]::InvariantCulture)
 $gameArgs = @(
     "`"$project`"", '/Game/Maps/Singapore', '-game', '-windowed', '-ResX=1920', '-ResY=1080',
     '-AutoShot', "-ShotView=$View", "-ShotHour=$hourArg", "-ShotFile=$Name", "-ShotMaxWait=$MaxWait", '-nosplash')
+if ($Clip) { $gameArgs += '-ShotClip' }
+if ($At) { $gameArgs += "-ShotAt=$At" }
+if ($NoStreet) { $gameArgs += '-NoStreet' }
+if ($Seq -gt 0) { $gameArgs += "-ShotSeq=$Seq"; $gameArgs += "-ShotMove=$($Move.ToString([Globalization.CultureInfo]::InvariantCulture))" }
 if ($Exec) { $gameArgs += "-ShotExec=`"$Exec`"" }
 $p = Start-Process $editor -PassThru -ArgumentList $gameArgs
 if (-not $p.WaitForExit(($MaxWait + 600) * 1000)) { $p.Kill(); throw "Le jeu ne s'est pas fermé à temps" }

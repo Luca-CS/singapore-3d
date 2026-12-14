@@ -23,3 +23,10 @@ unreal/**/Plugins/CesiumForUnreal/
 
 # cache HTTP de Cesium : contient des tuiles Google (jamais versionné, SPEC §2)
 **/cesium-request-cache.sqlite*
+
+# builds packagées (version jouable locale, contient le token)
+Builds/
+
+# Python et fichiers générés par le packaging Unreal
+__pycache__/
+unreal/**/Build/

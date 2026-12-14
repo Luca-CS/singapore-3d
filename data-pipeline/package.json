@@ -1,0 +1,18 @@
+{
+  "name": "singapore-3d-data-pipeline",
+  "private": true,
+  "type": "module",
+  "description": "Données ouvertes précalculées pour Singapore RTX (UE5) et Singapore Web (SPEC §5).",
+  "scripts": {
+    "fetch": "node fetch.mjs",
+    "build": "node build.mjs",
+    "all": "node fetch.mjs && node build.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "earcut": "^3.0.1",
+    "polygon-clipping": "^0.15.7"
+  }
+}

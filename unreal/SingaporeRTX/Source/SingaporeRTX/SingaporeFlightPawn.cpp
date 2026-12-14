@@ -1,5 +1,8 @@
 #include "SingaporeFlightPawn.h"
 #include "SingaporeRTX.h"
+#include "SingaporeEnvironment.h"
+#include "SingaporeHUD.h"
+#include "SingaporeStreetLayer.h"
 #include "SingaporeViewpoints.h"
 
 #include "Camera/CameraComponent.h"
@@ -110,6 +113,19 @@ void ASingaporeFlightPawn::InitAutoShot()
 	{
 		TeleportToViewpoint(View - 1);
 	}
+	// Point de vue libre : -ShotAt=lon,lat,hauteur,cap,tangage
+	FString At;
+	if (FParse::Value(CommandLine, TEXT("ShotAt="), At, false))
+	{
+		TArray<FString> Parts;
+		At.ParseIntoArray(Parts, TEXT(","));
+		if (Parts.Num() == 5)
+		{
+			const FSingaporeViewpoint Custom{TEXT("Point libre"), FCString::Atod(*Parts[0]), FCString::Atod(*Parts[1]),
+				FCString::Atod(*Parts[2]), FCString::Atod(*Parts[3]), FCString::Atod(*Parts[4])};
+			ApplyViewpoint(Custom);
+		}
+	}
 
 	float Hour = static_cast<float>(SpawnTimeHours);
 	if (FParse::Value(CommandLine, TEXT("ShotHour="), Hour))
@@ -123,6 +139,9 @@ void ASingaporeFlightPawn::InitAutoShot()
 		AutoShotMaxWait = MaxWait;
 	}
 	FParse::Value(CommandLine, TEXT("ShotFile="), AutoShotFile);
+	bAutoShotClip = FParse::Param(CommandLine, TEXT("ShotClip"));
+	FParse::Value(CommandLine, TEXT("ShotSeq="), AutoShotSeqCount);
+	FParse::Value(CommandLine, TEXT("ShotMove="), AutoShotMoveMps);
 
 	// Commandes console de diagnostic, séparées par des « ; » (ex. -ShotExec="ShowFlag.Lighting 0").
 	// Exécutées au premier tick : en BeginPlay, le pawn n'est pas encore possédé.
@@ -139,6 +158,26 @@ void ASingaporeFlightPawn::TickAutoShot(float DeltaSeconds)
 {
 	AutoShotElapsed += DeltaSeconds;
 
+	// Capture automatique : clavier et souris ignorés (la fenêtre peut prendre le focus pendant
+	// que quelqu'un utilise le PC).
+	if (!bAutoShotInputDisabled)
+	{
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			DisableInput(PC);
+			bAutoShotInputDisabled = true;
+		}
+	}
+
+	if (bAutoShotClip)
+	{
+		if (ASingaporeEnvironment* Environment = ASingaporeEnvironment::Find(this))
+		{
+			Environment->ToggleClipping();
+			bAutoShotClip = false;
+		}
+	}
+
 	if (AutoShotCommands.Num() > 0)
 	{
 		if (APlayerController* PC = Cast<APlayerController>(GetController()))
@@ -150,6 +189,30 @@ void ASingaporeFlightPawn::TickAutoShot(float DeltaSeconds)
 			}
 			AutoShotCommands.Reset();
 		}
+	}
+
+	// Rafale (contrôle dynamique du rendu) : une image toutes les 3 frames, caméra fixe ou
+	// avançant à -ShotMove m/s le long de son cap.
+	if (AutoShotSeqIndex >= 0)
+	{
+		if (AutoShotMoveMps > 0.0)
+		{
+			const FVector Forward = Camera->GetForwardVector();
+			SetActorLocation(GetActorLocation() + Forward * AutoShotMoveMps * 100.0 * DeltaSeconds);
+		}
+		if (++AutoShotSeqFrame % 3 == 0)
+		{
+			const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"),
+				FString::Printf(TEXT("%s_%02d.png"), *AutoShotFile, AutoShotSeqIndex));
+			FScreenshotRequest::RequestScreenshot(Path, false, false);
+			if (++AutoShotSeqIndex >= AutoShotSeqCount)
+			{
+				UE_LOG(LogSingapore, Display, TEXT("AutoShot : rafale de %d images terminée"), AutoShotSeqCount);
+				AutoShotSeqIndex = -1;
+				AutoShotQuitAt = AutoShotElapsed + 3.0;
+			}
+		}
+		return;
 	}
 
 	if (bAutoShotTaken)
@@ -179,7 +242,10 @@ void ASingaporeFlightPawn::TickAutoShot(float DeltaSeconds)
 		PendingShaders += GShaderCompilingManager->GetNumRemainingJobs();
 	}
 
-	const bool bSettled = Tilesets > 0 && Progress >= 99.9f && PendingShaders == 0;
+	// La couche rue doit aussi avoir fini ses cellules (et le clipping, ses textures).
+	const ASingaporeStreetLayer* Street = ASingaporeStreetLayer::Find(this);
+	const bool bStreetBusy = Street && Street->IsBusy();
+	const bool bSettled = Tilesets > 0 && Progress >= 99.9f && PendingShaders == 0 && !bStreetBusy;
 	AutoShotStable = bSettled ? AutoShotStable + DeltaSeconds : 0.0;
 
 	const bool bReady = AutoShotStable >= 10.0 && AutoShotElapsed >= 20.0;
@@ -191,6 +257,11 @@ void ASingaporeFlightPawn::TickAutoShot(float DeltaSeconds)
 			*Path, Progress, PendingShaders, AutoShotElapsed, bReady ? TEXT("") : TEXT(", délai max atteint"));
 		bAutoShotTaken = true;
 		AutoShotQuitAt = AutoShotElapsed + 5.0;
+		if (AutoShotSeqCount > 0)
+		{
+			AutoShotSeqIndex = 0;
+			AutoShotSeqFrame = 0;
+		}
 
 		// Diagnostic : où est réellement la caméra, et que fait le soleil.
 		const FVector Loc = GetActorLocation();
@@ -246,6 +317,8 @@ void ASingaporeFlightPawn::CreateInputObjects()
 	SpeedAction = MakeAction(this, TEXT("IA_Speed"), EInputActionValueType::Axis1D);
 	TimeAction = MakeAction(this, TEXT("IA_Time"), EInputActionValueType::Axis1D);
 	ScreenshotAction = MakeAction(this, TEXT("IA_Screenshot"), EInputActionValueType::Boolean);
+	ClippingAction = MakeAction(this, TEXT("IA_Clipping"), EInputActionValueType::Boolean);
+	TimeLapseAction = MakeAction(this, TEXT("IA_TimeLapse"), EInputActionValueType::Boolean);
 
 	// AZERTY (ZQSD) et QWERTY (WASD) en même temps : les touches en double
 	// tombent sur des positions inutilisées de l'autre disposition.
@@ -265,6 +338,8 @@ void ASingaporeFlightPawn::CreateInputObjects()
 	MapKey(Mapping, TimeAction, EKeys::Add);            // pavé numérique +, plus pratique en AZERTY
 	MapKey(Mapping, TimeAction, EKeys::Subtract, true); // pavé numérique -
 	MapKey(Mapping, ScreenshotAction, EKeys::F2);
+	MapKey(Mapping, ClippingAction, EKeys::C);
+	MapKey(Mapping, TimeLapseAction, EKeys::T);
 
 	const FKey DigitKeys[9] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five,
 		EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
@@ -277,6 +352,15 @@ void ASingaporeFlightPawn::CreateInputObjects()
 		MapKey(Mapping, Action, DigitKeys[i]);
 		MapKey(Mapping, Action, NumpadKeys[i]);
 		TeleportActions.Add(Action);
+	}
+
+	const FKey InterfaceKeys[] = {EKeys::Escape, EKeys::F1, EKeys::M, EKeys::H, EKeys::Up, EKeys::Down,
+		EKeys::Left, EKeys::Right, EKeys::Enter, EKeys::Comma, EKeys::Semicolon};
+	for (int32 i = 0; i < UE_ARRAY_COUNT(InterfaceKeys); ++i)
+	{
+		UInputAction* Action = MakeAction(this, *FString::Printf(TEXT("IA_Interface%d"), i), EInputActionValueType::Boolean);
+		MapKey(Mapping, Action, InterfaceKeys[i]);
+		InterfaceActions.Add(Action);
 	}
 }
 
@@ -309,19 +393,62 @@ void ASingaporeFlightPawn::SetupPlayerInputComponent(UInputComponent* PlayerInpu
 	Input->BindAction(SpeedAction, ETriggerEvent::Triggered, this, &ThisClass::OnSpeed);
 	Input->BindAction(TimeAction, ETriggerEvent::Started, this, &ThisClass::OnTime);
 	Input->BindAction(ScreenshotAction, ETriggerEvent::Started, this, &ThisClass::OnScreenshot);
+	Input->BindAction(ClippingAction, ETriggerEvent::Started, this, &ThisClass::OnClipping);
+	Input->BindAction(TimeLapseAction, ETriggerEvent::Started, this, &ThisClass::OnTimeLapse);
 	for (UInputAction* Action : TeleportActions)
 	{
 		Input->BindAction(Action, ETriggerEvent::Started, this, &ThisClass::OnTeleport);
 	}
+	for (UInputAction* Action : InterfaceActions)
+	{
+		Input->BindAction(Action, ETriggerEvent::Started, this, &ThisClass::OnInterfaceKey);
+	}
 }
 
-void ASingaporeFlightPawn::OnMoveForward(const FInputActionValue& Value) { ForwardInput += Value.Get<float>(); }
-void ASingaporeFlightPawn::OnMoveRight(const FInputActionValue& Value) { RightInput += Value.Get<float>(); }
-void ASingaporeFlightPawn::OnMoveUp(const FInputActionValue& Value) { UpInput += Value.Get<float>(); }
+bool ASingaporeFlightPawn::IsMenuOpen() const
+{
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	const ASingaporeHUD* Hud = PC ? Cast<ASingaporeHUD>(PC->GetHUD()) : nullptr;
+	return Hud && Hud->IsMenuOpen();
+}
+
+void ASingaporeFlightPawn::OnInterfaceKey(const FInputActionInstance& Instance)
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	ASingaporeHUD* Hud = PC ? Cast<ASingaporeHUD>(PC->GetHUD()) : nullptr;
+	if (!Hud)
+	{
+		return;
+	}
+	enum { KeyEscape, KeyF1, KeyM, KeyH, KeyUp, KeyDown, KeyLeft, KeyRight, KeyEnter, KeyComma, KeySemicolon };
+	switch (InterfaceActions.IndexOfByKey(Instance.GetSourceAction()))
+	{
+	case KeyEscape: Hud->ToggleMenu(); break;
+	case KeyF1: Hud->ToggleHelp(); break;
+	case KeyM: Hud->ToggleMinimap(); break;
+	case KeyH: Hud->ToggleInterface(); break;
+	case KeyUp: if (Hud->IsMenuOpen()) Hud->MenuMove(-1); break;
+	case KeyDown: if (Hud->IsMenuOpen()) Hud->MenuMove(1); break;
+	case KeyLeft: if (Hud->IsMenuOpen()) Hud->MenuChange(-1); break;
+	case KeyRight: if (Hud->IsMenuOpen()) Hud->MenuChange(1); break;
+	case KeyEnter: if (Hud->IsMenuOpen()) Hud->MenuValidate(); break;
+	case KeyComma: Hud->ZoomMap(-1); break;
+	case KeySemicolon: Hud->ZoomMap(1); break;
+	default: break;
+	}
+}
+
+void ASingaporeFlightPawn::OnMoveForward(const FInputActionValue& Value) { if (!IsMenuOpen()) ForwardInput += Value.Get<float>(); }
+void ASingaporeFlightPawn::OnMoveRight(const FInputActionValue& Value) { if (!IsMenuOpen()) RightInput += Value.Get<float>(); }
+void ASingaporeFlightPawn::OnMoveUp(const FInputActionValue& Value) { if (!IsMenuOpen()) UpInput += Value.Get<float>(); }
 void ASingaporeFlightPawn::OnSprint(const FInputActionValue& Value) { bSprint = Value.Get<bool>(); }
 
 void ASingaporeFlightPawn::OnLook(const FInputActionValue& Value)
 {
+	if (IsMenuOpen())
+	{
+		return;
+	}
 	const FVector2D Delta = Value.Get<FVector2D>();
 	Yaw = FMath::Fmod(Yaw + Delta.X * LookSensitivity, 360.0);
 	Pitch = FMath::Clamp(Pitch + Delta.Y * LookSensitivity, -89.0, 89.0);
@@ -352,6 +479,20 @@ void ASingaporeFlightPawn::OnScreenshot(const FInputActionValue&)
 {
 	FScreenshotRequest::RequestScreenshot(true);
 	ShowMessage(TEXT("Capture enregistrée dans Saved/Screenshots"));
+}
+
+void ASingaporeFlightPawn::OnClipping(const FInputActionValue&)
+{
+	if (ASingaporeEnvironment* Environment = ASingaporeEnvironment::Find(this))
+	{
+		ShowMessage(Environment->ToggleClipping() ? TEXT("Clipping : activé") : TEXT("Clipping : coupé"), FColor::Orange);
+	}
+}
+
+void ASingaporeFlightPawn::OnTimeLapse(const FInputActionValue&)
+{
+	bTimeLapse = !bTimeLapse;
+	ShowMessage(bTimeLapse ? TEXT("Temps accéléré") : TEXT("Temps arrêté"), FColor::Yellow);
 }
 
 void ASingaporeFlightPawn::OnTeleport(const FInputActionInstance& Instance)
@@ -476,6 +617,11 @@ void ASingaporeFlightPawn::Tick(float DeltaSeconds)
 
 	ForwardInput = RightInput = UpInput = 0.0;
 	bSprint = false;
+
+	if (bTimeLapse)
+	{
+		SetLocalTime(LocalTimeHours + TimeLapseHoursPerSecond * DeltaSeconds);
+	}
 
 	if (bAutoShot)
 	{

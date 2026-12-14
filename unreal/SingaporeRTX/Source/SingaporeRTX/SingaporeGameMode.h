@@ -11,4 +11,6 @@ class SINGAPORERTX_API ASingaporeGameMode : public AGameModeBase
 
 public:
 	ASingaporeGameMode();
+
+	virtual void StartPlay() override;
 };
