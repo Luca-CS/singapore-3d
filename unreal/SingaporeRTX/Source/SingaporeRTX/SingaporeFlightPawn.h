@@ -173,4 +173,16 @@ private:
 	int32 AutoShotSeqIndex = -1;
 	int32 AutoShotSeqFrame = 0;
 	double AutoShotMoveMps = 0.0;
+	double AutoShotSeqFrameMs = 0.0;
+	double AutoShotSeqGpuMs = 0.0;
+	int32 AutoShotSeqFrames = 0;
+	// Test « demi-tour » (-ShotTurn=degrés) : tourne la tête, attend, revient, puis lance la rafale.
+	// Mesure si les tuiles hors champ ont été jetées (progression Cesium, image avant/après).
+	double AutoShotTurnDeg = 0.0;
+	double AutoShotTurnTime = -1.0;
+	double AutoShotTurnStartYaw = 0.0;
+	float AutoShotTurnMinProgress = 100.f;
+	double AutoShotTurnFrameMs = 0.0;
+	double AutoShotTurnWorstMs = 0.0;
+	int32 AutoShotTurnFrames = 0;
 };

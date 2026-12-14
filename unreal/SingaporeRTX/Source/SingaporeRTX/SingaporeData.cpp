@@ -337,6 +337,24 @@ TSharedPtr<FSingaporeWorldData> FSingaporeWorldData::Load()
 		}
 	}
 
+	if (const TSharedPtr<FJsonValue> Buildings = ReadJson(TEXT("buildings-chinatown.json")))
+	{
+		for (const TSharedPtr<FJsonValue>& V : Buildings->AsArray())
+		{
+			const TSharedPtr<FJsonObject> O = V->AsObject();
+			FSingaporeBuilding B;
+			B.Id = static_cast<int64>(Num(O, TEXT("id")));
+			B.Kind = Str(O, TEXT("b"));
+			B.HeightM = static_cast<float>(Num(O, TEXT("h"), 3.2 * Num(O, TEXT("lv"), 3.0)));
+			B.bShop = O->HasField(TEXT("shop"));
+			B.Points = Points(O->TryGetField(TEXT("p")));
+			if (B.Points.Num() >= 3)
+			{
+				Data->Buildings.Add(MoveTemp(B));
+			}
+		}
+	}
+
 	UE_LOG(LogSingapore, Display, TEXT("Données : %d voies, %d plans d'eau, %d sous-zones, %d voies ferrées, %d lignes de bus, %d cellules (%.1f s)"),
 		Data->Roads.Num(), Data->Water.Num(), Data->Areas.Num(), Data->Rails.Num(), Data->BusRoutes.Num(),
 		Data->CellKeys.Num(), FPlatformTime::Seconds() - Start);

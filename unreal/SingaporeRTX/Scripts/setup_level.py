@@ -179,9 +179,14 @@ def setup():
     set_props(post, unbound=True)
     settings = post.get_editor_property("settings")
     set_props(settings,
-              override_auto_exposure_min_brightness=True, auto_exposure_min_brightness=1.5,
+              override_auto_exposure_min_brightness=True, auto_exposure_min_brightness=1.2,  # 1,5 avant la compensation −0,3 : même nuit
               # Plage couverte par Lumen : voir r.EyeAdaptation.CachedLightingPreExposure (DefaultEngine.ini).
-              override_auto_exposure_max_brightness=True, auto_exposure_max_brightness=14.0)
+              # Plafond à 16,5 : une rue en plein soleil est à EV100 15-16. À 14 l'exposition ne pouvait
+              # pas descendre assez et le jour brûlait en blanc (docs/BUGS.md, groupe D). Compensation
+              # −0,3 : les photos des tuiles contiennent déjà le soleil, on les rééclaire une seconde fois
+              # (−0,7 rendait le ciel de 14 h presque crépusculaire).
+              override_auto_exposure_max_brightness=True, auto_exposure_max_brightness=16.5,
+              override_auto_exposure_bias=True, auto_exposure_bias=-0.3)
     # Fenêtres procédurales et étoiles (jalon 3) ; ASingaporeEnvironment en fait une instance dynamique.
     blendable = unreal.WeightedBlendable()
     blendable.set_editor_property("weight", 1.0)

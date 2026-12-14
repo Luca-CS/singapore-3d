@@ -118,6 +118,16 @@ struct FSingaporeRail
 	TArray<FVector2D> Points;
 };
 
+/** Emprise de bâtiment OSM (prototype des rez-de-chaussée de Chinatown, jalon 4b). */
+struct FSingaporeBuilding
+{
+	int64 Id = 0;
+	FString Kind;
+	float HeightM = 0.f;
+	bool bShop = false;
+	TArray<FVector2D> Points;
+};
+
 struct FSingaporeBusRoute
 {
 	FString Ref;
@@ -135,6 +145,7 @@ struct FSingaporeWorldData
 	TArray<FSingaporeArea> Areas;
 	TArray<FSingaporeRail> Rails;
 	TArray<FSingaporeBusRoute> BusRoutes;
+	TArray<FSingaporeBuilding> Buildings;
 	TSet<FIntPoint> CellKeys;
 
 	/** Sous-zone · planning area au point donné, ou chaîne vide. */

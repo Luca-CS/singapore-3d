@@ -69,6 +69,26 @@ void ASingaporeGoogleTiles::OnConstruction(const FTransform& Transform)
 void ASingaporeGoogleTiles::BeginPlay()
 {
 	ApplyLocalToken();
+
+	// Réglages de streaming pour une ville dense vue de la rue (docs/BUGS.md, groupe A).
+	// Les valeurs par défaut de Cesium visent un globe : tuile hors champ = tuile oubliée, cache
+	// de 256 Mo, donc chaque mouvement de tête rechargeait la scène.
+	// - Hors champ, les tuiles restent sélectionnées à précision réduite au lieu d'être jetées.
+	// - Le cache garde les tuiles détaillées en mémoire quand on regarde ailleurs.
+	// - Plus de chargements en parallèle pour remplir un lieu plus vite.
+	int32 CacheMB = 2048, Loads = 40;
+	double CulledSse = 16.0; // = précision à l'écran : demi-tour mesuré à 0,7 % de pixels changés (17,5 % avant)
+	FParse::Value(FCommandLine::Get(), TEXT("TileCacheMB="), CacheMB);
+	FParse::Value(FCommandLine::Get(), TEXT("TileLoads="), Loads);
+	FParse::Value(FCommandLine::Get(), TEXT("CulledSSE="), CulledSse);
+	MaximumCachedBytes = static_cast<int64>(CacheMB) * 1024 * 1024;
+	MaximumSimultaneousTileLoads = Loads;
+	LoadingDescendantLimit = 40;
+	EnforceCulledScreenSpaceError = CulledSse > 0.0;
+	CulledScreenSpaceError = FMath::Max(CulledSse, 1.0);
+	UE_LOG(LogSingapore, Display, TEXT("Tuiles : cache %d Mo, %d chargements parallèles, précision hors champ %.0f"),
+		CacheMB, Loads, CulledSse);
+
 	Super::BeginPlay();
 }
 

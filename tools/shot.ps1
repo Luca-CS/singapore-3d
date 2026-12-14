@@ -10,7 +10,9 @@ param(
     [switch]$NoStreet,         # tuiles seules, sans couche rue ni trafic
     [int]$Seq = 0,             # rafale de N images après la capture (contrôle dynamique, voir tools/flicker.py)
     [double]$Move = 0,         # vitesse d'avance pendant la rafale (m/s)
+    [double]$Turn = 0,         # demi-tour de N degrés avant la rafale (tuiles jetées hors champ ? voir tools/turncheck.py)
     [string]$Exec = "",        # commandes console de diagnostic, séparées par « ; »
+    [string[]]$Extra = @(),    # arguments de jeu supplémentaires (ex. -TileCacheMB=2048 -CulledSSE=16)
     [string]$EngineDir = "F:\Epic Games\UE_5.8"
 )
 $ErrorActionPreference = "Stop"
@@ -28,6 +30,8 @@ if ($Clip) { $gameArgs += '-ShotClip' }
 if ($At) { $gameArgs += "-ShotAt=$At" }
 if ($NoStreet) { $gameArgs += '-NoStreet' }
 if ($Seq -gt 0) { $gameArgs += "-ShotSeq=$Seq"; $gameArgs += "-ShotMove=$($Move.ToString([Globalization.CultureInfo]::InvariantCulture))" }
+$gameArgs += $Extra
+if ($Turn -ne 0) { $gameArgs += "-ShotTurn=$($Turn.ToString([Globalization.CultureInfo]::InvariantCulture))" }
 if ($Exec) { $gameArgs += "-ShotExec=`"$Exec`"" }
 $p = Start-Process $editor -PassThru -ArgumentList $gameArgs
 if (-not $p.WaitForExit(($MaxWait + 600) * 1000)) { $p.Kill(); throw "Le jeu ne s'est pas fermé à temps" }

@@ -2,6 +2,7 @@
 #include "SingaporeRTX.h"
 #include "SingaporeEnvironment.h"
 #include "SingaporeHUD.h"
+#include "RHI.h"
 #include "SingaporeStreetLayer.h"
 #include "SingaporeViewpoints.h"
 
@@ -142,6 +143,7 @@ void ASingaporeFlightPawn::InitAutoShot()
 	bAutoShotClip = FParse::Param(CommandLine, TEXT("ShotClip"));
 	FParse::Value(CommandLine, TEXT("ShotSeq="), AutoShotSeqCount);
 	FParse::Value(CommandLine, TEXT("ShotMove="), AutoShotMoveMps);
+	FParse::Value(CommandLine, TEXT("ShotTurn="), AutoShotTurnDeg);
 
 	// Commandes console de diagnostic, séparées par des « ; » (ex. -ShotExec="ShowFlag.Lighting 0").
 	// Exécutées au premier tick : en BeginPlay, le pawn n'est pas encore possédé.
@@ -191,10 +193,41 @@ void ASingaporeFlightPawn::TickAutoShot(float DeltaSeconds)
 		}
 	}
 
+	// Demi-tour : 1 s pour tourner, 1 s tête tournée, 1 s pour revenir, puis la rafale démarre.
+	if (AutoShotTurnTime >= 0.0)
+	{
+		AutoShotTurnTime += DeltaSeconds;
+		AutoShotTurnFrameMs += DeltaSeconds * 1000.0;
+		AutoShotTurnWorstMs = FMath::Max(AutoShotTurnWorstMs, DeltaSeconds * 1000.0);
+		++AutoShotTurnFrames;
+		float Progress = 100.f;
+		for (TActorIterator<ACesium3DTileset> It(GetWorld()); It; ++It)
+		{
+			Progress = FMath::Min(Progress, It->GetLoadProgress());
+		}
+		AutoShotTurnMinProgress = FMath::Min(AutoShotTurnMinProgress, Progress);
+		const double T = AutoShotTurnTime;
+		const double Turn = T < 1.0 ? T : (T < 2.0 ? 1.0 : FMath::Max(0.0, 3.0 - T));
+		Yaw = AutoShotTurnStartYaw + AutoShotTurnDeg * FMath::SmoothStep(0.0, 1.0, Turn);
+		if (T >= 3.0)
+		{
+			Yaw = AutoShotTurnStartYaw;
+			UE_LOG(LogSingapore, Display, TEXT("AutoShot : demi-tour de %.0f°, progression des tuiles min %.1f %% pendant le tour, %.1f %% au retour ; image %.1f ms en moyenne, pire %.0f ms"),
+				AutoShotTurnDeg, AutoShotTurnMinProgress, Progress, AutoShotTurnFrameMs / FMath::Max(1, AutoShotTurnFrames), AutoShotTurnWorstMs);
+			AutoShotTurnTime = -1.0;
+			AutoShotSeqIndex = 0;
+			AutoShotSeqFrame = 0;
+		}
+		return;
+	}
+
 	// Rafale (contrôle dynamique du rendu) : une image toutes les 3 frames, caméra fixe ou
 	// avançant à -ShotMove m/s le long de son cap.
 	if (AutoShotSeqIndex >= 0)
 	{
+		AutoShotSeqFrameMs += DeltaSeconds * 1000.0;
+		AutoShotSeqGpuMs += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+		++AutoShotSeqFrames;
 		if (AutoShotMoveMps > 0.0)
 		{
 			const FVector Forward = Camera->GetForwardVector();
@@ -207,7 +240,9 @@ void ASingaporeFlightPawn::TickAutoShot(float DeltaSeconds)
 			FScreenshotRequest::RequestScreenshot(Path, true, false); // avec l'interface : crédits Google visibles
 			if (++AutoShotSeqIndex >= AutoShotSeqCount)
 			{
-				UE_LOG(LogSingapore, Display, TEXT("AutoShot : rafale de %d images terminée"), AutoShotSeqCount);
+				UE_LOG(LogSingapore, Display, TEXT("AutoShot : rafale de %d images terminée, %.1f ms par image (%.0f i/s), GPU %.1f ms"),
+					AutoShotSeqCount, AutoShotSeqFrameMs / AutoShotSeqFrames, 1000.0 * AutoShotSeqFrames / AutoShotSeqFrameMs,
+					AutoShotSeqGpuMs / AutoShotSeqFrames);
 				AutoShotSeqIndex = -1;
 				AutoShotQuitAt = AutoShotElapsed + 3.0;
 			}
@@ -257,7 +292,13 @@ void ASingaporeFlightPawn::TickAutoShot(float DeltaSeconds)
 			*Path, Progress, PendingShaders, AutoShotElapsed, bReady ? TEXT("") : TEXT(", délai max atteint"));
 		bAutoShotTaken = true;
 		AutoShotQuitAt = AutoShotElapsed + 5.0;
-		if (AutoShotSeqCount > 0)
+		if (AutoShotTurnDeg != 0.0)
+		{
+			AutoShotTurnTime = 0.0;
+			AutoShotTurnStartYaw = Yaw;
+			AutoShotSeqCount = FMath::Max(AutoShotSeqCount, 1);
+		}
+		else if (AutoShotSeqCount > 0)
 		{
 			AutoShotSeqIndex = 0;
 			AutoShotSeqFrame = 0;

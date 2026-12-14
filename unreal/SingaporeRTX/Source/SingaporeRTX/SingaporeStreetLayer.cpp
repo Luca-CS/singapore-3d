@@ -234,17 +234,184 @@ void ASingaporeStreetLayer::Tick(float DeltaSeconds)
 	WaterTimer -= DeltaSeconds;
 	if (WaterTimer <= 0.0)
 	{
-		WaterTimer = 1.0;
+		WaterTimer = 0.25;
 		UpdateWater();
 	}
 
 	UpdateLights();
 
+	UpdateShopfronts(); // à chaque image : IsBusy() doit refléter un chantier en attente
+
+	// Une seule découpe par fenêtre complète (toutes ses cellules construites).
 	ClipRefreshTimer -= DeltaSeconds;
-	if (bClipDirty && ClipRefreshTimer <= 0.0)
+	if (bClipDirty && ClipRefreshTimer <= 0.0 && !bWantsMoreCells && !bWantsMoreWater && PendingCells.Num() == 0)
 	{
 		RefreshClipping();
 	}
+
+	// Montrer les cellules une fois leurs textures de découpe chargées sur les tuiles.
+	if (RevealTimer >= 0.0)
+	{
+		RevealTimer += DeltaSeconds;
+		const ACesium3DTileset* Tiles = Tileset();
+		if ((RevealTimer > 0.5 && (!Tiles || Tiles->GetLoadProgress() >= 99.0f)) || RevealTimer > 4.0)
+		{
+			RevealCells();
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Rez-de-chaussée procéduraux (jalon 4b, prototype sur Chinatown, SPEC §9a)
+// ---------------------------------------------------------------------------
+
+void ASingaporeStreetLayer::UpdateShopfronts()
+{
+	bShopsPending = false;
+	const ACesiumGeoreference* Geo = Georeference();
+	if (!WorldData.IsValid() || WorldData->Buildings.Num() == 0 || !FSingaporeAssets::Get().ShopBox || !Geo)
+	{
+		return;
+	}
+	const FVector2D Cam = SingaporeData::ToLocal(CameraLonLat);
+	// Au-dessus de 300 m les devantures (3 m de haut) ne se voient plus : rien à construire.
+	if (FVector2D::Distance(Cam, ShopCentreLocal) < ShopfrontRadiusM * 0.5
+		|| Geo->TransformUnrealPositionToLongitudeLatitudeHeight(CameraLocation).Z > 300.0)
+	{
+		return;
+	}
+	bShopsPending = true;
+	if (!IsStreamingBusy())
+	{
+		BuildShopfronts(Cam);
+		bShopsPending = false;
+	}
+}
+
+void ASingaporeStreetLayer::BuildShopfronts(const FVector2D& CentreLocal)
+{
+	const double Start = FPlatformTime::Seconds();
+	for (UActorComponent* Component : ShopComponents)
+	{
+		if (Component) Component->DestroyComponent();
+	}
+	ShopComponents.Reset();
+	ShopCentreLocal = CentreLocal;
+
+	FSingaporeAssets& Assets = FSingaporeAssets::Get();
+	UHierarchicalInstancedStaticMeshComponent* Shops = nullptr;
+	UHierarchicalInstancedStaticMeshComponent* Pillars = nullptr;
+
+	// Lumières intérieures (blanc chaud, ambre, néon froid) et enseignes (rouge, or, blanc, vert, bleu).
+	static const FLinearColor Interiors[] = {
+		{1.0f, 0.78f, 0.52f}, {1.0f, 0.62f, 0.3f}, {0.85f, 0.9f, 1.0f}, {1.0f, 0.88f, 0.7f}, {1.0f, 0.45f, 0.3f}};
+	static const FLinearColor Signs[] = {
+		{0.75f, 0.06f, 0.04f}, {0.85f, 0.6f, 0.12f}, {0.9f, 0.88f, 0.82f}, {0.08f, 0.4f, 0.18f}, {0.08f, 0.2f, 0.55f}, {0.1f, 0.08f, 0.07f}};
+	static const TSet<FString> Skip = {TEXT("roof"), TEXT("construction"), TEXT("train_station"), TEXT("pavilion"),
+		TEXT("service"), TEXT("garage"), TEXT("toilets"), TEXT("temple"), TEXT("church")};
+
+	int32 NumBays = 0;
+	for (const FSingaporeBuilding& B : WorldData->Buildings)
+	{
+		if (Skip.Contains(B.Kind) || B.HeightM < 4.f)
+		{
+			continue;
+		}
+		TArray<FVector2D> L;
+		L.Reserve(B.Points.Num());
+		for (const FVector2D& P : B.Points)
+		{
+			L.Add(SingaporeData::ToLocal(P));
+		}
+		if (L.Num() > 3 && L[0].Equals(L.Last(), 0.01))
+		{
+			L.Pop();
+		}
+		if (FVector2D::Distance(L[0], CentreLocal) > ShopfrontRadiusM)
+		{
+			continue;
+		}
+		double Area2 = 0.0;
+		for (int32 i = 0, j = L.Num() - 1; i < L.Num(); j = i++)
+		{
+			Area2 += L[j].X * L[i].Y - L[i].X * L[j].Y;
+		}
+		const double Outward = Area2 > 0.0 ? 1.0 : -1.0; // anneau direct : l'extérieur est à droite
+
+		FRandomStream Rand(static_cast<int32>(B.Id & 0x7fffffff));
+		for (int32 i = 0; i < L.Num(); ++i)
+		{
+			const FVector2D A = L[i];
+			const FVector2D C = L[(i + 1) % L.Num()];
+			const double Len = FVector2D::Distance(A, C);
+			if (Len < 4.0)
+			{
+				continue;
+			}
+			const FVector2D Dir = (C - A) / Len;
+			const FVector2D N = FVector2D(Dir.Y, -Dir.X) * Outward;
+
+			// Façade sur rue seulement : à 4 m devant, ciel ouvert au-dessus du sol (pas de mur mitoyen).
+			const FVector2D Probe = (A + C) * 0.5 + N * 4.0;
+			double Ground = 0.0, Top = 0.0;
+			if (!TraceGroundHeight(SingaporeData::ToLonLat(Probe), false, Ground)
+				|| !TraceGroundHeight(SingaporeData::ToLonLat(Probe), true, Top) || Top > Ground + 5.0)
+			{
+				continue;
+			}
+
+			const int32 Bays = FMath::Max(1, FMath::FloorToInt(Len / 4.6));
+			const double W = Len / Bays;
+			for (int32 k = 0; k <= Bays; ++k)
+			{
+				const double S = k * W;
+				const bool bInBay = k < Bays;
+				const FVector2D Edge = A + Dir * S;
+				const FVector2D Mid = A + Dir * (S + W * 0.5);
+				double G = Ground;
+				TraceGroundHeight(SingaporeData::ToLonLat((bInBay ? Mid : Edge) + N * 1.0), false, G);
+				if (FMath::Abs(G - Ground) > 3.0)
+				{
+					G = Ground;
+				}
+
+				const FVector Origin = ToUnreal(SingaporeData::ToLonLat(bInBay ? Mid : Edge), G);
+				const FVector X = (ToUnreal(SingaporeData::ToLonLat(Mid + Dir), G) - ToUnreal(SingaporeData::ToLonLat(Mid), G)).GetSafeNormal();
+				const FVector Up = (ToUnreal(SingaporeData::ToLonLat(Mid), G + 1.0) - ToUnreal(SingaporeData::ToLonLat(Mid), G)).GetSafeNormal();
+				const FVector Out = (ToUnreal(SingaporeData::ToLonLat(Mid + N), G) - ToUnreal(SingaporeData::ToLonLat(Mid), G)).GetSafeNormal();
+				const FQuat Rot = FRotationMatrix::MakeFromXZ(X, Up).ToQuat();
+
+				if (!Pillars)
+				{
+					Pillars = MakeInstances(Assets.PillarBox, true);
+					Shops = MakeInstances(Assets.ShopBox, false, 5);
+					ShopComponents.Add(Pillars);
+					ShopComponents.Add(Shops);
+				}
+				// Pilier enduit à chaque limite de travée (rythme des shophouses).
+				Pillars->AddInstance(FTransform(Rot, Origin + Out * 30.0 + Up * 170.0, FVector(0.45, 0.45, 3.4)), true);
+				if (!bInBay)
+				{
+					continue;
+				}
+				++NumBays;
+
+				// Vitrine : éclairée la nuit, une sur quatre fermée.
+				const FLinearColor In = Interiors[Rand.RandRange(0, UE_ARRAY_COUNT(Interiors) - 1)];
+				const float Glow = Rand.FRand() < 0.25f ? 0.f : Rand.FRandRange(0.6f, 1.5f);
+				const int32 Shop = Shops->AddInstance(FTransform(Rot, Origin + Out * 25.0 + Up * 140.0, FVector(W - 0.7, 0.12, 2.3)), true);
+				const float ShopData[5] = {In.R, In.G, In.B, Glow, 0.f};
+				Shops->SetCustomData(Shop, ShopData);
+
+				// Enseigne au-dessus de l'entrée, éclairée doucement.
+				const FLinearColor Sg = Signs[Rand.RandRange(0, UE_ARRAY_COUNT(Signs) - 1)];
+				const int32 Sign = Shops->AddInstance(FTransform(Rot, Origin + Out * 38.0 + Up * 305.0, FVector(W - 0.9, 0.15, 0.55)), true);
+				const float SignData[5] = {Sg.R, Sg.G, Sg.B, Rand.FRandRange(0.15f, 0.5f), 1.f};
+				Shops->SetCustomData(Sign, SignData);
+			}
+		}
+	}
+	UE_LOG(LogSingapore, Display, TEXT("Rez-de-chaussée : %d travées de devantures (%.0f ms)"), NumBays, (FPlatformTime::Seconds() - Start) * 1000.0);
 }
 
 void ASingaporeStreetLayer::UpdateCamera()
@@ -263,29 +430,18 @@ void ASingaporeStreetLayer::UpdateCamera()
 void ASingaporeStreetLayer::StreamCells()
 {
 	const FVector2D CamLocal = SingaporeData::ToLocal(CameraLonLat);
+	if (FVector2D::Distance(CamLocal, WindowCentre) > WindowStepM)
+	{
+		WindowCentre = CamLocal; // les cellules sorties de la fenêtre partiront au prochain RefreshClipping
+	}
 	const int32 Reach = FMath::CeilToInt(RadiusM / SingaporeData::CellSizeM) + 1;
-	const FIntPoint Center = SingaporeData::CellOf(CameraLonLat);
+	const FIntPoint Center = SingaporeData::CellOf(SingaporeData::ToLonLat(WindowCentre));
 
 	auto CellDistance = [&](const FIntPoint& Key)
 	{
 		const FVector2D CellCenter((Key.X + 0.5) * SingaporeData::CellSizeM, (Key.Y + 0.5) * SingaporeData::CellSizeM);
-		return FVector2D::Distance(CellCenter, CamLocal);
+		return FVector2D::Distance(CellCenter, WindowCentre);
 	};
-
-	// Décharger ce qui est loin (avec hystérésis).
-	TArray<FIntPoint> ToRemove;
-	for (TPair<FIntPoint, FBuiltCell>& Pair : Cells)
-	{
-		if (CellDistance(Pair.Key) > RadiusM + 250.0)
-		{
-			ToRemove.Add(Pair.Key);
-		}
-	}
-	for (const FIntPoint& Key : ToRemove)
-	{
-		DestroyCell(Cells[Key]);
-		Cells.Remove(Key);
-	}
 
 	// Terminer les chargements prêts : une seule construction par image pour lisser le coût.
 	ACesium3DTileset* Tiles = Tileset();
@@ -304,7 +460,7 @@ void ASingaporeStreetLayer::StreamCells()
 		const TSharedPtr<FSingaporeCell> Loaded = It->Value.Get();
 		const FIntPoint Key = It->Key;
 		It.RemoveCurrent();
-		if (Loaded && CellDistance(Key) <= RadiusM + 250.0)
+		if (Loaded && CellDistance(Key) <= RadiusM)
 		{
 			BuildCell(*Loaded);
 			bBuilt = true;
@@ -349,6 +505,35 @@ void ASingaporeStreetLayer::BuildCell(const FSingaporeCell& Cell)
 	BuildTrees(Cell, Built);
 	BuildNodes(Cell, Built);
 	BuildClipping(Cell, Built);
+	if (bClippingEnabled && Built.ClipPolygons.Num() > 0)
+	{
+		SetCellVisible(Built, false);
+		HiddenCells.Add(Cell.Key);
+	}
+}
+
+void ASingaporeStreetLayer::SetCellVisible(FBuiltCell& Cell, bool bVisible)
+{
+	for (UActorComponent* Component : Cell.Components)
+	{
+		if (USceneComponent* Scene = Cast<USceneComponent>(Component))
+		{
+			Scene->SetVisibility(bVisible, true);
+		}
+	}
+}
+
+void ASingaporeStreetLayer::RevealCells()
+{
+	for (const FIntPoint& Key : HiddenCells)
+	{
+		if (FBuiltCell* Cell = Cells.Find(Key))
+		{
+			SetCellVisible(*Cell, true);
+		}
+	}
+	HiddenCells.Reset();
+	RevealTimer = -1.0;
 }
 
 void ASingaporeStreetLayer::DestroyCell(FBuiltCell& Cell)
@@ -557,11 +742,10 @@ void ASingaporeStreetLayer::BuildRoads(const FSingaporeCell& Cell, FBuiltCell& B
 					const FVector2D InA = A + Left[i] * (HalfW * -Side), InB = B + Left[i + 1] * (HalfW * -Side);
 					const FVector2D OutA = A + Left[i] * ((HalfW + SidewalkWidthM) * -Side), OutB = B + Left[i + 1] * ((HalfW + SidewalkWidthM) * -Side);
 					const double TopA = HA + CurbM, TopB = HB + CurbM;
-					const int32 s0 = Mesh.AddVertex(ToWorld(InA, TopA), Nrm, FVector2f(0.f, V0));
-					const int32 s1 = Mesh.AddVertex(ToWorld(OutA, TopA), Nrm, FVector2f(SidewalkWidthM, V0));
-					const int32 s2 = Mesh.AddVertex(ToWorld(OutB, TopB), Nrm, FVector2f(SidewalkWidthM, V1));
-					const int32 s3 = Mesh.AddVertex(ToWorld(InB, TopB), Nrm, FVector2f(0.f, V1));
-					if (Side < 0) Mesh.AddQuad(SlotSidewalk, s0, s1, s2, s3); else Mesh.AddQuad(SlotSidewalk, s0, s3, s2, s1);
+					// Pas de dalle de trottoir : les tuiles ont déjà le leur, non découpé, et deux surfaces
+					// bosselées superposées s'entremêlaient (docs/BUGS.md, groupe B). On garde la bordure,
+					// qui borde la découpe de la chaussée.
+					(void)OutA; (void)OutB;
 
 					// Face verticale de la bordure, tournée vers la chaussée.
 					const FVector2D SideN = (Left[i] * Side).GetSafeNormal();
@@ -826,10 +1010,30 @@ void ASingaporeStreetLayer::SetClippingEnabled(bool bEnabled)
 
 void ASingaporeStreetLayer::RefreshClipping()
 {
+	// Les cellules sorties de la fenêtre partent maintenant, en même temps que leur découpe :
+	// jamais de trou dans les tuiles sans géométrie pour le combler.
+	TArray<FIntPoint> ToRemove;
+	for (TPair<FIntPoint, FBuiltCell>& Pair : Cells)
+	{
+		const FVector2D CellCenter((Pair.Key.X + 0.5) * SingaporeData::CellSizeM, (Pair.Key.Y + 0.5) * SingaporeData::CellSizeM);
+		if (FVector2D::Distance(CellCenter, WindowCentre) > RadiusM + 125.0)
+		{
+			ToRemove.Add(Pair.Key);
+		}
+	}
+	for (const FIntPoint& Key : ToRemove)
+	{
+		DestroyCell(Cells[Key]);
+		Cells.Remove(Key);
+		HiddenCells.Remove(Key);
+	}
+
 	bClipDirty = false;
-	ClipRefreshTimer = 3.0; // le rafraîchissement recharge les textures de découpe : pas trop souvent
+	ClipRefreshTimer = 3.0;
+	RevealTimer = 0.0;
 	if (!ClipOverlay)
 	{
+		RevealCells();
 		return;
 	}
 	ClipOverlay->Polygons.Reset();
@@ -855,6 +1059,7 @@ void ASingaporeStreetLayer::RefreshClipping()
 		ClipOverlay->Deactivate();
 		return;
 	}
+	UE_LOG(LogSingapore, Display, TEXT("Découpe : %d polygones, %d cellules (%d retirées)"), ClipOverlay->Polygons.Num(), Cells.Num(), ToRemove.Num());
 	if (ClipOverlay->IsActive())
 	{
 		ClipOverlay->Refresh();
@@ -876,9 +1081,12 @@ void ASingaporeStreetLayer::UpdateWater()
 	{
 		return;
 	}
-	const FVector2D Cam = SingaporeData::ToLocal(CameraLonLat);
+	// Centré sur la fenêtre (pas la caméra) : l'ensemble des plans d'eau ne change qu'au recentrage,
+	// et la découpe attend qu'ils soient tous construits (un Refresh par lot, docs/BUGS.md groupe B).
+	const FVector2D Cam = WindowCentre;
 	int32 BuiltThisTick = 0;
-	for (int32 i = 0; i < WorldData->Water.Num() && BuiltThisTick < 2; ++i)
+	bWantsMoreWater = false;
+	for (int32 i = 0; i < WorldData->Water.Num(); ++i)
 	{
 		if (BuiltWater.Contains(i) || FailedWater.Contains(i))
 		{
@@ -893,6 +1101,11 @@ void ASingaporeStreetLayer::UpdateWater()
 		if (Nearest > WaterRadiusM)
 		{
 			continue;
+		}
+		if (BuiltThisTick >= 6)
+		{
+			bWantsMoreWater = true;
+			break;
 		}
 		if (BuildWater(i))
 		{

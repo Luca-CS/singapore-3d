@@ -65,8 +65,17 @@ public:
 	/** Conversion rapide lon/lat/hauteur → Unreal. */
 	FVector ToUnreal(const FVector2D& LonLat, double HeightM) const;
 
+	/** Rayon de la fenêtre de cellules construites et découpées autour de son centre (m). */
 	UPROPERTY(EditAnywhere, Category = "Street")
-	double RadiusM = 500.0;
+	double RadiusM = 650.0;
+
+	/**
+	 * Déplacement de la caméra (m) qui recentre la fenêtre. La découpe n'est recalculée qu'une fois
+	 * par recentrage, toutes cellules construites : chaque Refresh() de la superposition Cesium
+	 * rend toutes les tuiles visibles provisoirement inaffichables (docs/BUGS.md, groupe B).
+	 */
+	UPROPERTY(EditAnywhere, Category = "Street")
+	double WindowStepM = 300.0;
 
 	UPROPERTY(EditAnywhere, Category = "Street")
 	double LampLightRadiusM = 260.0;
@@ -74,13 +83,17 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Street")
 	double WaterRadiusM = 4000.0;
 
+	/** Rayon des rez-de-chaussée procéduraux autour de la caméra (m). */
+	UPROPERTY(EditAnywhere, Category = "Street")
+	double ShopfrontRadiusM = 450.0;
+
 	/** Interrupteur du clipping (touche C, via ASingaporeEnvironment). */
 	void SetClippingEnabled(bool bEnabled);
 
 	int32 NumBuiltCells() const { return Cells.Num(); }
 
 	/** Données en chargement, cellules en attente ou clipping à rafraîchir. */
-	bool IsBusy() const { return bLoadingWorld || PendingCells.Num() > 0 || bClipDirty || bWantsMoreCells; }
+	bool IsBusy() const { return IsStreamingBusy() || bShopsPending; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -142,6 +155,20 @@ private:
 	void UpdateWater();
 	bool BuildWater(int32 Index);
 	void UpdateLights();
+	/** Rez-de-chaussée procéduraux de Chinatown (jalon 4b) : devantures, enseignes, piliers. */
+	void UpdateShopfronts();
+	void BuildShopfronts(const FVector2D& CentreLocal);
+	TArray<TObjectPtr<UActorComponent>> ShopComponents;
+	FVector2D ShopCentreLocal = FVector2D(1e9, 1e9);
+	bool bShopsPending = false;
+	bool IsStreamingBusy() const { return bLoadingWorld || PendingCells.Num() > 0 || bClipDirty || bWantsMoreCells || bWantsMoreWater || HiddenCells.Num() > 0; }
+	bool bWantsMoreWater = false;
+	FVector2D WindowCentre = FVector2D(1e12, 1e12);
+	/** Cellules construites mais cachées tant que leur découpe n'est pas appliquée aux tuiles. */
+	TSet<FIntPoint> HiddenCells;
+	double RevealTimer = -1.0;
+	void SetCellVisible(FBuiltCell& Cell, bool bVisible);
+	void RevealCells();
 	void RefreshClipping();
 
 	ACesiumCartographicPolygon* SpawnClipPolygon(const FSingaporeRing& Ring);

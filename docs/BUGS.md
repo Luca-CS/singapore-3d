@@ -1,0 +1,126 @@
+# Bugs et causes racines
+
+Mis à jour le 14/12/2026, après une session de jeu réelle sur la version packagée (`Builds\Windows\SingaporeRTX.exe`).
+
+Règle de travail : on regroupe les symptômes par **cause racine**. On ne corrige pas symptôme par symptôme. Chaque correction se vérifie sur la version packagée, avec une capture fixe **et** une rafale dynamique (`tools\shot.ps1 -Seq 24`, `tools\flicker.py`). Les défauts qui ne se voient que dans le mouvement (scintillement, popping, rechargements) restent invisibles sur une image figée.
+
+## Symptômes relevés en jeu
+
+| # | Symptôme | Groupe |
+|---|----------|--------|
+| S1 | Chargement initial très lent | A, B |
+| S2 | Les textures autour d'un endroit mettent plusieurs dizaines de secondes à arriver | A, B |
+| S3 | Les tuiles disparaissent dès qu'on tourne la tête : en revenant, on voit leur rechargement | A, B |
+| S4 | Bugs de découpe (clipping) dans certaines textures | B |
+| S5 | Les routes générées s'entremêlent avec les routes des tuiles | B, C |
+| S6 | Les arbres générés traversent les arbres déjà présents dans les tuiles Google | C |
+| S7 | Le jour, l'éclairage brûle l'image en blanc | D |
+| S8 | (déjà connu) Fenêtres qui scintillent d'une image à l'autre | corrigé : 0,418 % → 0,039 % de pixels instables |
+
+---
+
+## A. Cesium jette les tuiles hors du champ de vision (S1, S2, S3)
+
+Cause vérifiée : on utilise les réglages Cesium par défaut, qui sont faits pour un globe et non pour une ville dense vue depuis la rue.
+
+- `EnableFrustumCulling = true` et `EnforceCulledScreenSpaceError = false` : une tuile hors du champ n'est plus du tout demandée. On tourne la tête, elle sort de la sélection ; on revient, elle repart de la tuile parente grossière (S3).
+- `MaximumCachedBytes = 256 Mo` : bien trop peu pour les tuiles photogrammétriques d'un centre-ville. Ce qui sort du champ est évincé de la RAM, puis retéléchargé ou relu depuis le cache disque (S2, S3).
+- `MaximumSimultaneousTileLoads = 20` et `LoadingDescendantLimit = 20` : on charge peu à la fois, donc le remplissage d'un lieu est lent (S1, S2).
+- `CreatePhysicsMeshes = true` sur **toutes** les tuiles : chaque tuile fait cuire sa collision Chaos, en double face. Ça coûte en temps de chargement et en mémoire. On n'en a besoin que pour les traçages de la couche rue, à moins de 500 m.
+
+Piste :
+- garder les tuiles hors champ à basse précision (`EnforceCulledScreenSpaceError` avec `CulledScreenSpaceError` à 64 environ) ;
+- monter le cache à 1,5–2 Go en RAM ;
+- monter le parallélisme des chargements ;
+- mesurer la VRAM : la RTX 2070 SUPER n'a que 8 Go, et des avertissements « over budget » sont déjà apparus.
+
+## B. La découpe des tuiles est une superposition raster recalculée en bloc (S1–S5)
+
+Cause vérifiée dans `SingaporeStreetLayer.cpp`, fonction `RefreshClipping` : chaque nouvelle cellule de rue (250 m) appelle `ClipOverlay->Refresh()`, au plus toutes les 3 s.
+
+- Ce `Refresh` porte sur une seule superposition qui contient **tous** les polygones de toutes les cellules chargées : milliers de tronçons de route, octogones d'arbres, plans d'eau. Cesium jette alors les textures de découpe de **toutes** les tuiles visibles et les re-rastérise. Une tuile dont la superposition n'est pas prête est remplacée par son parent ou masquée. Résultat : des tuiles qui clignotent et se rechargent pendant le vol (S3), et un temps de chargement allongé (S1, S2).
+- La découpe est une **texture** plaquée sur chaque tuile, pas une découpe géométrique. Sa précision dépend du niveau de détail de la tuile : bords en escalier, trous décalés ou trop larges sur les tuiles grossières (S4). Réglages actuels : `MaximumScreenSpaceError = 2`, texture de 2048 px.
+- Pendant la seconde qui suit la construction d'une cellule, notre chaussée est posée mais les tuiles ne sont pas encore découpées. Les deux surfaces se recouvrent et scintillent (S5).
+- Depuis le correctif du scintillement, la découpe ne couvre que la chaussée (`max(w - 0,4, 2,5)` m). Trottoirs, bordures et routes de service générés restent posés sur le sol des tuiles, sans découpe : ils s'entremêlent avec lui (S5).
+
+Piste :
+- une superposition par cellule, ou une découpe en tuiles fixes ;
+- ne rafraîchir que ce qui change, et jamais pendant que la caméra tourne ;
+- découper avant d'afficher la cellule : cacher la chaussée tant que la découpe n'est pas appliquée ;
+- revoir la largeur découpée, trottoirs compris, sauf sous les façades.
+
+## C. Deux représentations du même objet (S5, S6)
+
+Cause de fond : les tuiles Google contiennent déjà les routes et les arbres, cuits dans la photogrammétrie. On rajoute nos routes et nos arbres par-dessus, et la découpe en colonne 2D ne sait retirer proprement ni un houppier ni un bout de chaussée.
+
+- **Arbres.**
+  - Les positions et rayons de Trees.sg ne correspondent pas exactement aux blobs photogrammétriques.
+  - La découpe ne couvre que 0,85 fois la couronne, ou rien du tout si l'arbre est sous un toit.
+  - Les arbres des tuiles absents de Trees.sg restent en place.
+  - La découpe des routes tranche verticalement les houppiers qui débordent sur la chaussée.
+  - Résultat : arbres doublés, arbres coupés en deux, et nos arbres qui traversent ceux des tuiles (S6).
+- **Routes.**
+  - Notre chaussée est posée à 0,15 m au-dessus du sol tracé.
+  - Le relief photogrammétrique bruité dépasse souvent ±0,3 m : là où la découpe manque (voir B), le sol des tuiles perce notre route (S5).
+- **Arbitrage à faire pour la passe d'optimisation.** Soit on remplace franchement : découpe large et propre des emprises de rue, nos arbres partout où la découpe passe. Soit on n'ajoute que ce que les tuiles n'ont pas (marquages en décalcomanie, lampadaires, trafic) et on renonce aux arbres générés hors des rues découpées. À trancher avec une comparaison de captures, en rafale.
+
+## D. Exposition plafonnée trop bas le jour (S7)
+
+Cause vérifiée dans `setup_level.py` : `auto_exposure_max_brightness = 14` (EV100).
+
+- Une rue de Singapour en plein soleil est à EV100 15 ou 16.
+- Avec le plafond à 14, l'exposition ne peut pas descendre assez : l'image est surexposée d'un à deux diaphs.
+- Le défaut est aggravé par un double éclairage. Les textures Google sont des photos, ombres et soleil déjà inclus, et on les rééclaire avec un soleil à 111 000 lux et Lumen : les murs blancs saturent.
+
+Piste :
+- plafond à 16–17 EV ;
+- compensation d'exposition d'environ −0,5 ;
+- vérifier l'histogramme sur une rafale de jour, sans que l'exposition retarde la nuit (plancher à 1,5 à garder).
+
+## E. Petites anomalies connues
+
+- Eau noire la nuit : le post-process ne voit pas les reflets des fenêtres. Un léger reflet orangé a été ajouté ; à valider en jeu.
+- Pastilles de sol des arbres trop plates et trop vertes ; troncs parfois énormes (échelle horizontale désormais bornée à 0,6–1,3 fois l'échelle verticale).
+- En build jeu, ensure `UVChannelData.bInitialized` sur les maillages générés à l'exécution : corrigé dans le code, sera pris par le prochain paquet.
+
+---
+
+## Avancement de la passe d'optimisation (14/12/2026)
+
+Mesures dans l'éditeur, scène de Boat Quay à 14 h. `shot.ps1 -Turn 180` fait un demi-tour : 1 s pour tourner, 1 s tête tournée, 1 s pour revenir. `tools/turncheck.py` compare ensuite l'image d'avant et celle d'après.
+
+| Étape | Scène prête | Pixels changés au retour du demi-tour | Découpes recalculées à l'arrêt |
+|-------|-------------|-------------------------------------|--------------------------------|
+| Avant (réglages Cesium par défaut) | 105 s (cache disque froid), ~50 s ensuite | 17,5 % (tuiles floues au retour) | toutes les 3 s |
+| A : cache 2 Go, tuiles hors champ gardées en pleine précision | 49 s | 0,7 % | toutes les 3 s |
+| B : fenêtre de découpe, plans d'eau groupés, cellules montrées une fois découpées | **21 s** | **0,1 %** | **1 seule** |
+
+- **A, fait.**
+  - Réglages dans `SingaporeGoogleTiles.cpp` ; ils peuvent être changés en ligne de commande (`-TileCacheMB=`, `-TileLoads=`, `-CulledSSE=`).
+  - VRAM au pic : 5,8 Go sur 8, identique avec les réglages par défaut. Garder les tuiles hors champ n'a pas fait monter ce pic.
+- **B, fait.**
+  - Cause principale trouvée en mesurant : chaque plan d'eau construit, un par seconde jusqu'à 4 km, relançait la découpe de toutes les tuiles. Même à l'arrêt, la ville se rechargeait en continu.
+  - Désormais : une fenêtre de 650 m recentrée tous les 300 m, une seule découpe par fenêtre complète, et des cellules montrées seulement une fois découpées.
+  - Les dalles de trottoir générées sont supprimées : elles s'entremêlaient avec les trottoirs des tuiles.
+  - Reste : la précision raster de la découpe sur les tuiles grossières (S4) et le recalcul global à chaque recentrage.
+- **D, fait en partie.**
+  - Plafond d'exposition à 16,5 EV, compensation −0,3, plage Lumen élargie (`CachedLightingPreExposure=8`). Le jour ne brûle plus.
+  - Reste : le ciel paraît un peu sombre face aux façades photographiées, trop claires parce qu'éclairées deux fois. Piste : assombrir l'albédo des tuiles plutôt que l'exposition.
+- **C, à trancher.** Doublons arbres et routes : voir plus haut.
+- **Autres constats.**
+  - Une image prend environ 20 ms en jeu (la rafale de captures en coûte 120, à cause de la relecture des captures).
+  - Un pic à 400 ms apparaît à chaque demi-tour : à profiler, probablement la création des collisions des tuiles nouvellement chargées.
+
+## Passe d'optimisation proposée
+
+Ordre choisi : du plus grand gain au plus petit, chaque étape mesurée sur la version packagée.
+
+1. **Instrumentation d'abord.** Pour chaque rafale, on mesure :
+   - les temps d'image CPU et GPU, en rafale ;
+   - la VRAM ;
+   - le nombre de tuiles chargées et la progression Cesium ;
+   - un parcours scripté qui tourne sur place pendant 10 s. Il compte les tuiles qui disparaissent : le défaut S3 se mesure, au lieu de se voir à l'œil.
+2. **Réglages Cesium du groupe A.** Cache, tuiles hors champ gardées, collisions seulement près de la caméra.
+3. **Refonte de la découpe du groupe B.** Superpositions locales, pas de rafraîchissement global, chaussée affichée seulement une fois découpée.
+4. **Exposition du groupe D.** Gain immédiat et sans risque.
+5. **Arbitrage du groupe C.** Comparaison de captures avant/après, puis décision.

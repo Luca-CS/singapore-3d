@@ -71,6 +71,9 @@ public:
 	UStaticMesh* Bus = nullptr;
 	UStaticMesh* TrainCar = nullptr;
 	UStaticMesh* Pedestrian = nullptr;
+	/** Cubes unité (1 m) des rez-de-chaussée : devanture éclairée et pilier enduit. */
+	UStaticMesh* ShopBox = nullptr;
+	UStaticMesh* PillarBox = nullptr;
 
 	UMaterialInterface* Asphalt = nullptr;
 	UMaterialInterface* Sidewalk = nullptr;
@@ -90,6 +93,7 @@ public:
 	UMaterialInstanceDynamic* HeadLight = nullptr;
 	UMaterialInstanceDynamic* TailLight = nullptr;
 	UMaterialInstanceDynamic* SignalGlow = nullptr;
+	UMaterialInstanceDynamic* Shopfront = nullptr;
 
 	void SetNight(float NightFactor);
 

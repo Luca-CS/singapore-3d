@@ -220,6 +220,23 @@ def glow():
     finish(mat)
 
 
+def shopfront():
+    """Devantures (jalon 4b) : vitrine (Sign 0) ou enseigne peinte (Sign 1), couleur et
+    éclairage par instance (R, G, B, Glow, Sign), allumage global par le paramètre Night."""
+    mat = new_material("M_SG_Shopfront")
+    g = Graph(mat)
+    night = g.node(unreal.MaterialExpressionScalarParameter, parameter_name="Night", default_value=0.0)
+    inputs = [("R", g.instance(0, 1.0), ""), ("G", g.instance(1, 0.8), ""), ("B", g.instance(2, 0.6), ""),
+              ("Glow", g.instance(3, 1.0), ""), ("Sign", g.instance(4, 0.0), "")]
+    base = g.custom("return lerp(float3(0.02, 0.022, 0.025), float3(R, G, B) * 0.65, Sign);", inputs)
+    emissive = g.custom("return float3(R, G, B) * Glow * N;", inputs + [("N", night, "")])
+    rough = g.custom("return lerp(0.08, 0.55, Sign);", [inputs[4]], out=unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    g.out(base, MP.MP_BASE_COLOR)
+    g.out(emissive, MP.MP_EMISSIVE_COLOR)
+    g.out(rough, MP.MP_ROUGHNESS)
+    finish(mat)
+
+
 def build_all():
     asphalt()
     sidewalk()
@@ -233,4 +250,6 @@ def build_all():
     paint()
     water()
     glow()
+    shopfront()
+    plain("M_SG_Plaster", (0.55, 0.52, 0.46), 0.85)
     log("matériaux de rue construits dans " + DIR)
