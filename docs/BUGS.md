@@ -248,7 +248,14 @@ Le fil de jeu est le goulot quand les tuiles arrivent en masse : 20-23 ms, créa
 - Travées de devantures posées sur des bâtiments du front d'eau (Fullerton) : boîtes colorées sans boutique derrière.
 - Auvents et verrières Google (passages couverts) absents des emprises OSM : ils restent au-dessus de nos toits générés.
 - Grands arbres Google hors NParks (terrains privés) : pas remplacés, faute de données ouvertes de position.
-- Teintes vertes de la palette des bâtiments générés : très saturées en plein soleil après la courbe de tons. À désaturer.
+- Teintes vertes de la palette des bâtiments générés : très saturées en plein soleil après la courbe de tons. **Corrigé** : palette désaturée.
+- Devantures sur le front d'eau près du Fullerton : c'est One Fullerton (commercial, 2 niveaux), qui a réellement des restaurants côté quai. Pas un défaut.
+- **À-coup isolé (95-142 ms) : ce n'est pas le ramasse-miettes.**
+  - Le trajet journalise chaque passe du ramasse-miettes (28 à 109 ms) et chaque image de plus de 80 ms, avec le temps du fil de jeu.
+  - Les à-coups tombent à d'autres moments que le ramasse-miettes : au recentrage de la fenêtre (95 ms : découpe) et à un virage du trajet (142 ms, dont 133 ms sur le fil de jeu, GPU à 12 ms).
+  - Au virage, beaucoup de tuiles entrent dans le champ d'un coup. Cesium limite déjà leur finalisation à 5 ms par image (`mainThreadLoadingTimeLimit`), mais c'est une limite souple : un lot de tuiles avec leurs collisions la dépasse.
+  - Les collisions des tuiles sont nécessaires (sol tracé pour les routes, arbres, bâtiments) et ne peuvent pas être coupées.
+  - Suite possible : profiler avec Unreal Insights (`-trace=cpu`) pour isoler la part de création des corps physiques.
 
 **Version jouable** (paquet du commit 6804ee2), trajet Chinatown → China Square sur l'exe :
 - 346 puis 421 bâtiments, 248 et 180 ms étalées ;

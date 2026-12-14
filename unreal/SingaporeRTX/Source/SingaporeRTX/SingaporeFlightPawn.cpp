@@ -26,6 +26,7 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "UnrealClient.h"
+#include "UObject/UObjectGlobals.h"
 
 namespace
 {
@@ -642,6 +643,13 @@ bool ASingaporeFlightPawn::TickAutoShotPath(float DeltaSeconds)
 	{
 		AutoShotPathTime = 0.0;
 		UE_LOG(LogSingapore, Display, TEXT("Trajet : départ"));
+		// Ramasse-miettes : durée de chaque passe, pour attribuer les à-coups isolés.
+		static double GcStart = 0.0;
+		FCoreUObjectDelegates::GetPreGarbageCollectDelegate().AddLambda([] { GcStart = FPlatformTime::Seconds(); });
+		FCoreUObjectDelegates::GetPostGarbageCollect().AddLambda([]
+		{
+			UE_LOG(LogSingapore, Display, TEXT("Ramasse-miettes : %.0f ms"), (FPlatformTime::Seconds() - GcStart) * 1000.0);
+		});
 	}
 	AutoShotPathTime += DeltaSeconds;
 
@@ -708,6 +716,12 @@ bool ASingaporeFlightPawn::TickAutoShotPath(float DeltaSeconds)
 		AutoShotPathRenderMs += FPlatformTime::ToMilliseconds(GRenderThreadTime);
 		++AutoShotPathFrames;
 		if (Ms > 50.0) ++AutoShotPathHitches;
+		if (Ms > 80.0)
+		{
+			UE_LOG(LogSingapore, Display, TEXT("À-coup t=%.2f s : %.0f ms (jeu %.0f, rendu %.0f, GPU %.0f)"), AutoShotPathTime, Ms,
+				FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime),
+				FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		}
 	}
 	AutoShotPathMinProgress = FMath::Min(AutoShotPathMinProgress, Progress);
 	AutoShotPathSecond += DeltaSeconds;

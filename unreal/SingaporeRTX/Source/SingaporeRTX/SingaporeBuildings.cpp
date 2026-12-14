@@ -136,8 +136,9 @@ namespace
 
 	// Enduits pastel des shophouses (albédo linéaire modéré : la scène est éclairée deux fois).
 	const FColor Palette[] = {
-		FColor(178, 168, 140), FColor(185, 160, 105), FColor(130, 165, 140), FColor(125, 150, 170),
-		FColor(180, 135, 130), FColor(180, 180, 172), FColor(165, 120, 80), FColor(150, 170, 120)};
+		// Pastels des shophouses, désaturés : en plein soleil la courbe de tons poussait les verts au fluo.
+		FColor(178, 168, 140), FColor(185, 165, 120), FColor(150, 168, 152), FColor(145, 158, 172),
+		FColor(180, 145, 140), FColor(180, 180, 172), FColor(170, 135, 105), FColor(165, 172, 145)};
 
 	constexpr TCHAR const* SkipKinds[] = {TEXT("roof"), TEXT("construction"), TEXT("train_station"), TEXT("pavilion"),
 		TEXT("temple"), TEXT("church"), TEXT("service"), TEXT("toilets")};
