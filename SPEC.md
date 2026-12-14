@@ -1,0 +1,173 @@
+# Singapore 3D : spécification v3
+
+Un simulateur de vol libre dans Singapour, avec des contrôles de jeu (Minecraft en mode créatif), en **deux produits** :
+
+| Produit | Machine | Moteur | Rôle |
+|---|---|---|---|
+| **Singapore RTX** | PC fixe, RTX 2070 Super (8 Go VRAM), plus de 200 Go libres | **Unreal Engine 5** (dernière 5.x stable, au moins 5.7) | La vitrine : le rendu maximal, gratuit de A à Z |
+| **Singapore Web** | Laptop, AMD Vega 8 intégré | three.js (WebGL2) | Version légère (voir §11) |
+
+Les deux produits partagent les mêmes **données ouvertes précalculées** (`data/`) et les mêmes contrôles, téléportations et HUD.
+
+**Ordre de développement : UE5 d'abord.** Le web vient ensuite.
+
+---
+
+## 1. Principe visuel
+
+- **Les tuiles Google** donnent la forme réelle de toute l'île : silhouette, façades, monuments. C'est la couche « loin et en hauteur ».
+- **La couche « rue »**, reconstruite depuis l'open data, est posée **par-dessus** les tuiles dans un rayon d'environ 500 m autour de la caméra : chaussée PBR (matériaux qui réagissent à la lumière), marquages, trottoirs, arbres en vraie 3D, mobilier urbain, lampadaires qui éclairent, voitures, bus, MRT, piétons. C'est ce qui rapproche le rendu d'un jeu au ras du sol.
+- **L'éclairage de niveau jeu AAA** (Lumen, MegaLights, nuages volumétriques, DLSS) unifie le tout, de jour comme de nuit.
+
+**Résultat visé** : en survol, mieux que Google Earth et proche de MSFS. Au ras du sol, un rendu de jeu vidéo sur les rues, avec les vraies façades de Singapour autour.
+
+## 2. Contraintes légales (conditions Google Map Tiles)
+
+Ces règles ne se négocient pas, même pour un usage perso :
+- ✅ **Superposer nos propres objets 3D** sur les tuiles, à condition qu'ils ne soient **pas dérivés** des tuiles. Toute la couche rue vient donc d'**OSM, NParks, LTA, URA ou de modèles gratuits**, jamais des tuiles.
+- ❌ Créer des modèles 3D, des Gaussian splats ou des maillages à partir des tuiles ou de leurs rendus.
+- ❌ Analyse d'image, interprétation par machine, détection d'objets sur les tuiles. Donc pas d'IA appliquée aux rendus des tuiles, ni de « photo mode IA ».
+- ❌ Précharger, stocker ou mettre en cache les tuiles hors du cache normal du moteur. Pas de mode hors ligne.
+- ⚠️ **Découper les tuiles** (clipping) pour retirer les arbres « en bouillie » ou les voitures figées : les conditions ne disent rien. **Pas de clipping par défaut**, on superpose seulement.
+- ✅ Attribution : logo « Google Maps » plus les crédits de chaque tuile, toujours visibles. Dans une scène hybride, il faut indiquer quelle partie vient de Google.
+
+Par défaut, le ré-éclairage et les shaders appliqués aux tuiles au moment du rendu sont considérés comme autorisés : les conditions n'en parlent pas, et ce n'est qu'un rendu, sans extraction.
+
+## 3. Décisions communes (inchangées depuis la v2)
+
+- **Zone** : toute l'île, streamée.
+- **Vol créatif** : déplacement horizontal en ZQSD/WASD (AZERTY et QWERTY via la position physique des touches), Espace/Shift pour monter et descendre, Ctrl pour un sprint ×4, molette pour la vitesse sur une échelle log de 2 à 1 500 m/s, inertie légère, pas de roulis, verticale locale.
+- **Collisions** : sol et bâtiments, avec glissement le long des surfaces. Au-dessus de 300 m/s, seul le sol reste actif. Repoussé vers le haut si on est coincé.
+- **Téléportations 1–9** : MBS, Gardens by the Bay, Merlion, Orchard, Chinatown, Clarke Quay, Jewel Changi, Sentosa, Bukit Timah. **Spawn** au-dessus de la baie à 250 m, 18:15 SGT.
+- **Heure** : réglable de 00:00 à 23:59 SGT, `[` `]` pour ±30 min, avec le vrai soleil et la vraie lune.
+- **Brume tropicale**, **nuit éclairée**.
+- **HUD** : minimap + nom du quartier (`sous-zone · planning area`, URA 2019). `F1` cache le HUD, `F2` fait une capture, `Échap` ouvre la pause (heure, qualité, sensibilité).
+- **Token Cesium ion** : en local seulement, jamais commité.
+
+## 4. Singapore RTX : pile UE5
+
+| Brique (gratuite) | Usage |
+|---|---|
+| **Cesium for Unreal** | Tuiles Google via ion (asset 2275207), géoréférence centrée sur Singapour, maillages physiques pour les collisions |
+| **Sky Atmosphere + Volumetric Cloud + Exponential Height Fog** | Ciel physique, cumulus tropicaux volumétriques avec ombres sur la ville, brume humide, lueur urbaine la nuit |
+| **Lumen** (GI + réflexions) | Éclairage global de la couche rue. Les tuiles sont exclues de la scène Lumen si elles causent des artefacts (problème connu) |
+| **MegaLights** (bêta) | Des milliers de lumières qui projettent de vraies ombres : lampadaires, phares, intérieurs des bus et rames, monuments |
+| **Substrate** (production) | Matériaux PBR : asphalte mouillé ou sec, carrosseries, vitres |
+| **PCG** (production) | Placement procédural depuis les données : arbres, mobilier, lampadaires, marquages |
+| **Megascans + Megaplants** (gratuits depuis novembre 2026) | Végétation tropicale, sols, détails urbains |
+| **Nanite** (+ Nanite Foliage, expérimental) | Géométrie dense de la couche rue et des arbres |
+| **City Sample Vehicles** (gratuit, licence UE uniquement) + **Mass AI / MassTraffic** | Voitures et trafic |
+| **City Sample crowd** (Mass Crowd) | Piétons |
+| **Plugin NVIDIA DLSS** (super-résolution, compatible RTX 20) | Performance. Repli : TSR |
+| **Unreal MCP officiel d'Epic** | Permet à Claude de piloter l'éditeur (placer des objets, régler la lumière, créer des matériaux, lancer des tests) |
+
+### 4a. Matériau des tuiles Google
+- Partir du matériau Cesium **non éclairé**, et en faire un **matériau maison** :
+  - texture traitée comme un albédo approximatif ;
+  - assombrissement et teinte selon la hauteur du soleil ;
+  - **fenêtres procédurales** la nuit (façades verticales au-dessus de 4 m, grille de 3,5 × 3,2 m, environ 35 % allumées, émissives).
+- **Tester le mode éclairé** (« Generate Smooth Normals ») : garder seulement si les artefacts en grille sont acceptables.
+
+### 4b. Couche rue (rayon d'environ 500 m, streamée par cellules de 250 m)
+- **Routes** : les voies OSM deviennent des splines, avec maillages de chaussée, nombre de voies et marquages **singapouriens** (on roule à gauche, double ligne jaune, zébras, cases jaunes aux carrefours), trottoirs et bordures. Posées à +0,15 m au-dessus des tuiles, avec la hauteur mesurée par traçage de rayon sur les tuiles au chargement de la cellule. Les viaducs et autoroutes utilisent `bridge` / `layer`.
+- **Arbres** :
+  - priorité au jeu de données **NParks TreesSG** (plus de 500 000 arbres avec leur espèce) s'il est téléchargeable en bloc ;
+  - sinon les `natural=tree` d'OSM, plus le PCG le long des routes et dans les parcs ;
+  - **espèces tropicales** (rain tree, angsana, palmiers, tembusu) en Megascans ou Megaplants.
+- **Mobilier** : lampadaires au modèle singapourien (§4c), feux tricolores aux `highway=traffic_signals`, abribus aux arrêts LTA ou OSM, barrières, panneaux.
+- **Eau** : les polygones OSM (mer, baie, rivière, réservoirs) deviennent une surface d'eau UE avec vagues et réflexions Lumen/SSR. Marina Bay reflète la skyline.
+
+### 4c. Nuit
+- **Lampadaires** : environ tous les 30 m le long des routes (selon leur catégorie), en vraies lumières **MegaLights** avec ombres, teintes LED et sodium.
+- **Monuments** : éclairages d'accent placés à la main pour MBS, les Supertrees, l'ArtScience Museum, le Helix Bridge, le Merlion, le Flyer et l'Esplanade.
+- **Véhicules** : phares et feux arrière en vraies lumières, intérieurs des bus et rames éclairés.
+- Les fenêtres procédurales des tuiles (§4a), plus étoiles et lune.
+
+### 4d. Vie urbaine
+| Élément | Source | Détail |
+|---|---|---|
+| **Voitures** | City Sample Vehicles + MassTraffic, sur un graphe routier construit depuis OSM | Conduite **à gauche**, densité selon la catégorie de route, feux respectés si faisable, phares la nuit |
+| **Bus** | Les lignes `route=bus` d'OSM (sans clé API) ; LTA DataMall en option | Modèle de bus à impériale aux couleurs SBS/SMRT. Pas de modèle gratuit garanti : il faudra un modèle maison simple si besoin |
+| **MRT** | Les lignes `railway=subway/light_rail` d'OSM, **portions aériennes seulement** | Rames suivant les rails, livrée générique de la ligne. Modèle maison simple |
+| **Piétons** | City Sample crowd | **Faible densité**, CBD, Orchard et Chinatown seulement, dans un rayon de 150 m, avec des niveaux de détail agressifs. **Premier élément sacrifié** si la VRAM ne suit pas |
+
+### 4e. Budget performance (2070 Super, 8 Go)
+- Cible : **1440p avec DLSS Qualité**, 45–60 fps de jour et au moins 40 fps de nuit au-dessus et dans le CBD.
+- **Ordre de sacrifice** : piétons → densité du trafic → rayon de la couche rue → réflexions Lumen en matériel → qualité des nuages.
+- Un seul mode « RTX ». Le mode « Laptop », c'est le produit web.
+
+## 5. Données partagées (`data-pipeline/` → `data/`)
+
+Ce sont des scripts Node qui produisent du GeoJSON ou du JSON découpé en cellules. Ils sont réutilisés par UE5 (import C++ au runtime) et par le web.
+
+| Jeu | Source (licence ouverte) |
+|---|---|
+| Routes, voies, carrefours, feux, viaducs | OSM via Overpass (ODbL) |
+| Eau (mer, baie, rivière, réservoirs) | OSM : land polygons + `natural=water` |
+| Arbres | NParks (Singapore Open Data Licence) si disponible, sinon OSM |
+| Quartiers (planning areas + subzones) | URA Master Plan 2019, data.gov.sg |
+| Arrêts et lignes de bus | OSM (LTA DataMall en option) |
+| Lignes MRT et portions aériennes | OSM |
+| Contour de l'île (minimap) | OSM |
+
+**Les données OSM sont crédités dans l'interface (« © OpenStreetMap contributors »).**
+
+## 6. Contrôles et HUD dans UE5
+- **Pawn C++** : vol (§3), collisions par sweep sphérique sur les maillages physiques Cesium et la couche rue, Enhanced Input.
+- **UMG** : minimap (rendue depuis les données, pas les tuiles), nom du quartier, menu pause, crédits Google et OSM.
+
+## 7. Structure du repo
+```
+singapore-3d/
+  SPEC.md
+  docs/KICKOFF-RTX.md      brief de démarrage pour la session sur le PC RTX
+  data-pipeline/           scripts Node (Overpass, data.gov.sg, NParks)
+  data/                    sorties générées (gitignored, régénérables)
+  unreal/SingaporeRTX/     projet UE5 C++ (Git LFS pour .uasset/.umap)
+  web/                     produit laptop (three.js)
+```
+
+## 8. Ce que tu dois faire toi-même sur le PC RTX
+
+Je ne peux faire aucune de ces étapes : elles demandent des comptes, des connexions ou ton accord.
+1. Installer **l'app Claude** et activer **Remote Control** (pour que je puisse envoyer des messages à la session depuis le laptop).
+2. Installer **Epic Games Launcher**, te connecter avec ton compte Epic, puis installer **Unreal Engine 5.x** (dernière version stable).
+3. Installer **Visual Studio 2022 Community**, avec la charge de travail « Développement de jeux en C++ ».
+4. Sur **Fab** (connecté à Epic), ajouter à ta bibliothèque : **Cesium for Unreal**, **City Sample Vehicles**, **City Sample** (pour MassTraffic et la foule), et les Megascans nécessaires.
+5. Récupérer le **token Cesium ion** (asset Google Photorealistic 3D Tiles ajouté) et le mettre dans un fichier local non commité.
+6. Plugin **DLSS** : l'installer depuis NVIDIA (Fab ou developer.nvidia.com, à vérifier).
+
+## 9. Jalons UE5
+
+| # | Jalon | C'est fini quand… |
+|---|---|---|
+| 1 | Socle | Projet C++ qui compile, Cesium + tuiles Google, géoréférence Singapour, ciel, nuages et brume, Unreal MCP actif |
+| 2 | Vol | Pawn complet (§3), collisions avec les tuiles, téléportations 1–9 |
+| 3 | Heure + tuiles | Cycle jour/nuit, matériau maison des tuiles (assombrissement et fenêtres), monuments éclairés |
+| 4 | Données | `data-pipeline` produit toutes les données du §5 |
+| 5 | Couche rue | Routes, marquages et trottoirs posés correctement, lampadaires MegaLights, arbres tropicaux |
+| 6 | Eau | Baie et rivière réfléchissantes |
+| 7 | Voitures | Trafic à gauche sur le réseau OSM, phares la nuit |
+| 8 | Bus + MRT | Bus sur de vraies lignes, rames sur les viaducs |
+| 9 | Piétons | Foule légère dans le CBD, Orchard et Chinatown, dans le budget de VRAM |
+| 10 | HUD + perf | Minimap, quartiers, pause, crédits, DLSS, objectifs du §4e tenus |
+
+**Test visuel** : 4 points de vue capturés avec F2 (MBS à 18:15, Orchard Road au sol à 12:00, Supertrees à 22:00, île vue de Bukit Timah à 7:00), comparés à Google Earth.
+
+## 10. Risques
+
+- **Tuiles et Lumen** : les tuiles sont non éclairées par défaut ; en mode éclairé, artefacts en grille et soucis connus avec Lumen. Repli : tuiles non éclairées avec notre propre matériau.
+- **Superposition rue / tuiles** : décalages OSM, routes qui flottent ou s'enterrent, viaducs complexes. Les objets figés dans les tuiles (arbres en bouillie, voitures garées) restent visibles sous la couche rue.
+- **Bêta et expérimental** : MegaLights, Nanite Foliage et takram (web) ne sont pas finalisés.
+- **8 Go de VRAM** : tuiles, Nanite, foule et Lumen ensemble, c'est serré (voir l'ordre de sacrifice au §4e).
+- **Modèles** : pas de bus à impériale SBS ni de rame MRT gratuits garantis, il faudra des modèles maison simples. Les véhicules City Sample sont américains : volant à gauche, alors que Singapour roule à gauche avec le volant à droite.
+- **NParks** : le téléchargement en bloc du jeu TreesSG n'est pas confirmé (repli : OSM + procédural).
+
+## 11. Singapore Web (laptop)
+
+C'est la **spec v2 en mode Laptop**, développée après UE5. Elle réutilise `data/`.
+- **Moteur** : three.js + 3DTilesRenderer (`CesiumIonAuthPlugin`) + @takram/three-atmosphere (ciel physique, perspective aérienne, soleil, lune, étoiles) + pmndrs postprocessing (bloom léger, AgX, SMAA).
+- **Tuiles** : erreur d'écran de 20, résolution de rendu 0,75×, objectif 30 fps.
+- **Nuit** : fenêtres procédurales dans le shader des tuiles, lampadaires en halos émissifs (sans lumière projetée), monuments en émissif.
+- **Pas de couche rue** : pas de nuages volumétriques, d'eau réfléchissante, d'AO, de trafic ni de foule.
+- **Mêmes contrôles, collisions** (raycast BVH), **HUD et téléportations**. Lancement par `npm run dev` en local.

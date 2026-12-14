@@ -1,0 +1,20 @@
+# secrets
+.env.local
+*.local.ini
+**/Config/Secrets*.ini
+
+# node
+node_modules/
+dist/
+
+# données générées (régénérables via data-pipeline)
+data/
+
+# Unreal
+unreal/**/Binaries/
+unreal/**/Intermediate/
+unreal/**/Saved/
+unreal/**/DerivedDataCache/
+unreal/**/.vs/
+unreal/**/*.sln
+unreal/**/*.VC.db
