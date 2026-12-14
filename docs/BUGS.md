@@ -246,3 +246,11 @@ Le fil de jeu est le goulot quand les tuiles arrivent en masse : 20-23 ms, créa
 **Défauts vus sur les captures, non corrigés.**
 - Morceaux d'arbres Google sans entrée NParks, coupés à moitié par une découpe de place ou de rue (Chinatown). Ils flottent au-dessus de nos pavés.
 - Travées de devantures posées sur des bâtiments du front d'eau (Fullerton) : boîtes colorées sans boutique derrière.
+- Auvents et verrières Google (passages couverts) absents des emprises OSM : ils restent au-dessus de nos toits générés.
+- Grands arbres Google hors NParks (terrains privés) : pas remplacés, faute de données ouvertes de position.
+- Teintes vertes de la palette des bâtiments générés : très saturées en plein soleil après la courbe de tons. À désaturer.
+
+**Version jouable** (paquet du commit 6804ee2), trajet Chinatown → China Square sur l'exe :
+- 346 puis 421 bâtiments, 248 et 180 ms étalées ;
+- tuiles min moyenne 69 %, 4 s sous 50 % ;
+- image 19 ms (jeu 18,7, GPU 12,0), pire 108 ms.
