@@ -131,3 +131,46 @@ Ordre choisi : du plus grand gain au plus petit, chaque étape mesurée sur la v
 3. **Refonte de la découpe du groupe B.** Superpositions locales, pas de rafraîchissement global, chaussée affichée seulement une fois découpée.
 4. **Exposition du groupe D.** Gain immédiat et sans risque.
 5. **Arbitrage du groupe C.** Comparaison de captures avant/après, puis décision.
+
+## Géométrie « blob » des bâtiments (S9, retour de jeu du 14/12/2026)
+
+**Symptôme.** Les maisons et shophouses des tuiles ont des formes bruitées, en « blob ». Le sol, les arbres et les murs se fondent les uns dans les autres.
+
+**Cause racine.** Les tuiles sont un maillage photogrammétrique unique, sans séparation sol / bâtiment / végétation. Le SPEC §2 interdit de les analyser, de les segmenter ou de les régulariser (cela reviendrait à dériver un modèle des tuiles). La seule voie permise est de **remplacer** : découper la tuile sur une zone issue de l'open data, puis construire à la place depuis l'open data seul.
+
+**Prototype de remplacement (Chinatown, `SingaporeBuildings.cpp`).**
+
+- **Emprises.** Bâtiments OSM de 3 à 24 m de haut (`buildings-chinatown.json`), dans un rayon de 450 m autour de la caméra. Les tours gardent la photo Google, plus fidèle qu'un volume générique.
+- **Découpe.** La tuile est découpée sur l'emprise élargie de 0,8 m. La découpe part avec celle des cellules : un seul Refresh. Le volume généré n'apparaît qu'une fois les tuiles découpées (pas de double image).
+- **Volume.**
+  - Murs sur l'emprise exacte, enterrés de 0,6 m.
+  - Sol pris par traçage 1,5 m devant chaque sommet, au plus bas.
+  - Couleur d'enduit pastel tirée de l'identifiant du bâtiment.
+- **Toit.**
+  - Deux pans quand l'emprise est presque rectangulaire.
+  - Shophouse seule (étroite et profonde) : faîtage parallèle à la rue. Rangée entière : faîtage dans la longueur, découpé en travées de 5 m avec teinte propre et mur coupe-feu.
+  - Toit plat sinon.
+- **Façade (`M_SG_Facade`).**
+  - Fenêtres procédurales en mètres, par étage, et pas de fenêtre au rez-de-chaussée (les devantures y sont).
+  - Allumées au hasard la nuit.
+  - Motif filtré par `fwidth` : au loin, valeur moyenne, donc pas de scintillement.
+- **Bascule.**
+  - Touche C (découpe) : les bâtiments générés disparaissent avec la découpe, la ville Google d'origine revient.
+  - `-NoRebuild` désactive le prototype.
+
+**Mesures.** 297 bâtiments, 22 000 sommets, construits en 88 ms ; 948 polygones de découpe en un seul Refresh.
+
+**Reste à faire.**
+- Façades « blob » des arcades : le five-foot way de la tuile dépasse parfois l'emprise OSM de plus de 0,8 m.
+- Les arbres Google restent dans les cours.
+- Étendre la zone au-delà de Chinatown : il faut les emprises OSM des autres quartiers.
+- Comparer avec HDB 3D / URA pour les hauteurs par niveau.
+
+## Menu pause sans curseur (S10)
+
+**Cause.** Échap ouvrait le menu, mais le contrôleur restait en mode « jeu seul », curseur caché.
+
+**Correction.**
+- `ASingaporeHUD::SetMenuOpen` passe en mode jeu + interface, avec curseur visible, centré et bloqué dans la fenêtre.
+- Survoler une ligne la sélectionne. Clic gauche : valeur suivante ou validation. Clic droit : valeur précédente. Molette : régler.
+- Les flèches et Entrée marchent toujours.

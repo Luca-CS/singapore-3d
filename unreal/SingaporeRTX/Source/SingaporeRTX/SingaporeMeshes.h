@@ -94,6 +94,10 @@ public:
 	UMaterialInstanceDynamic* TailLight = nullptr;
 	UMaterialInstanceDynamic* SignalGlow = nullptr;
 	UMaterialInstanceDynamic* Shopfront = nullptr;
+	/** Bâtiments générés : façade à fenêtres (paramètre Night), tuiles de toit, toit plat. */
+	UMaterialInstanceDynamic* Facade = nullptr;
+	UMaterialInterface* RoofTiles = nullptr;
+	UMaterialInterface* RoofFlat = nullptr;
 
 	void SetNight(float NightFactor);
 

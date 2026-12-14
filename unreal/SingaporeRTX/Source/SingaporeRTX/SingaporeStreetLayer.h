@@ -159,9 +159,15 @@ private:
 	void UpdateShopfronts();
 	void BuildShopfronts(const FVector2D& CentreLocal);
 	TArray<TObjectPtr<UActorComponent>> ShopComponents;
+	/** Bâtiments générés à la place des bâtiments bas des tuiles (SingaporeBuildings.cpp). */
+	void BuildReplacementBuildings(const FVector2D& CentreLocal);
+	static bool IsReplacedBuilding(const FSingaporeBuilding& B);
+	TArray<TObjectPtr<ACesiumCartographicPolygon>> BuildingClips;
+	bool bShopsHidden = false;
+	void SetShopsVisible(bool bVisible);
 	FVector2D ShopCentreLocal = FVector2D(1e9, 1e9);
 	bool bShopsPending = false;
-	bool IsStreamingBusy() const { return bLoadingWorld || PendingCells.Num() > 0 || bClipDirty || bWantsMoreCells || bWantsMoreWater || HiddenCells.Num() > 0; }
+	bool IsStreamingBusy() const { return bLoadingWorld || PendingCells.Num() > 0 || bClipDirty || bWantsMoreCells || bWantsMoreWater || HiddenCells.Num() > 0 || bShopsHidden; }
 	bool bWantsMoreWater = true; // vrai tant qu'un passage complet sur les plans d'eau n'a pas eu lieu
 	FVector2D WindowCentre = FVector2D(1e12, 1e12);
 	/** Cellules construites mais cachées tant que leur découpe n'est pas appliquée aux tuiles. */

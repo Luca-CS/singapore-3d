@@ -18,7 +18,9 @@ public:
 	virtual void DrawHUD() override;
 
 	bool IsMenuOpen() const { return bMenuOpen; }
-	void ToggleMenu() { bMenuOpen = !bMenuOpen; }
+	void ToggleMenu() { SetMenuOpen(!bMenuOpen); }
+	/** Ouvre ou ferme le menu ; ouvert, le curseur de la souris est visible et cliquable. */
+	void SetMenuOpen(bool bOpen);
 	void ToggleHelp() { bHelp = !bHelp; }
 	void ToggleMinimap() { bMinimap = !bMinimap; }
 	void ToggleInterface() { bHidden = !bHidden; }
@@ -35,7 +37,10 @@ private:
 	bool bMinimap = true;
 	bool bHidden = false;
 	int32 MenuIndex = 0;
+	/** Souris dans le menu : survol = sélection, clic gauche = suivant / valider, clic droit = précédent. */
+	void HandleMenuMouse(float X, float Y, float W, float S);
 	double MapRadiusM = 1500.0;
+	FVector2D LastMouse = FVector2D(-1.0, -1.0);
 	FString CachedArea;
 	double AreaTimer = 0.0;
 

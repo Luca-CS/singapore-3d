@@ -535,6 +535,18 @@ void FSingaporeAssets::Initialize(UObject* Outer)
 		Shopfront = UMaterialInstanceDynamic::Create(ShopBase, Package);
 		Owned.Add(Shopfront);
 	}
+	if (UMaterialInterface* FacadeBase = LoadMaterial(TEXT("M_SG_Facade")))
+	{
+		Facade = UMaterialInstanceDynamic::Create(FacadeBase, Package);
+		Owned.Add(Facade);
+	}
+	RoofTiles = LoadMaterial(TEXT("M_SG_RoofTiles"));
+	RoofFlat = LoadMaterial(TEXT("M_SG_RoofFlat"));
+	for (UMaterialInterface* Mat : {RoofTiles, RoofFlat})
+	{
+		if (Mat) Owned.Add(Mat);
+	}
+
 	FSingaporeMeshData Unit;
 	Unit.AddBox(0, FVector3f::ZeroVector, FVector3f(0.5f * M));
 	ShopBox = Unit.BuildStaticMesh(Package, TEXT("SM_SG_ShopBox"), {Shopfront});
@@ -559,6 +571,7 @@ void FSingaporeAssets::SetNight(float NightFactor)
 	if (TailLight) TailLight->SetScalarParameterValue(TEXT("Glow"), 2.f + 20.f * N);
 	if (SignalGlow) SignalGlow->SetScalarParameterValue(TEXT("Glow"), 8.f + 30.f * N);
 	if (Shopfront) Shopfront->SetScalarParameterValue(TEXT("Night"), 2.f * N); // 5 : vitrines blanches et saturées
+	if (Facade) Facade->SetScalarParameterValue(TEXT("Night"), 3.f * N);
 }
 
 void FSingaporeAssets::AddReferencedObjects(FReferenceCollector& Collector)

@@ -287,9 +287,21 @@ void ASingaporeStreetLayer::UpdateShopfronts()
 		return;
 	}
 	bShopsPending = true;
-	if (!IsStreamingBusy())
+	// Construit avant la découpe de la fenêtre : un seul Refresh pour les cellules et les bâtiments.
+	if (!bLoadingWorld && PendingCells.Num() == 0 && !bWantsMoreCells && !bWantsMoreWater)
 	{
 		BuildShopfronts(Cam);
+		BuildReplacementBuildings(Cam);
+		bClipDirty = true;
+		if (bClippingEnabled)
+		{
+			SetShopsVisible(false); // montrés avec les cellules, une fois les tuiles découpées
+			bShopsHidden = true;
+		}
+		else
+		{
+			SetShopsVisible(false);
+		}
 		bShopsPending = false;
 	}
 }
@@ -542,8 +554,24 @@ void ASingaporeStreetLayer::SetCellVisible(FBuiltCell& Cell, bool bVisible)
 	}
 }
 
+void ASingaporeStreetLayer::SetShopsVisible(bool bVisible)
+{
+	for (UActorComponent* Component : ShopComponents)
+	{
+		if (USceneComponent* Scene = Cast<USceneComponent>(Component))
+		{
+			Scene->SetVisibility(bVisible, true);
+		}
+	}
+}
+
 void ASingaporeStreetLayer::RevealCells()
 {
+	if (bShopsHidden && bClippingEnabled)
+	{
+		SetShopsVisible(true);
+	}
+	bShopsHidden = false;
 	for (const FIntPoint& Key : HiddenCells)
 	{
 		if (FBuiltCell* Cell = Cells.Find(Key))
@@ -1025,6 +1053,9 @@ void ASingaporeStreetLayer::SetClippingEnabled(bool bEnabled)
 	bClippingEnabled = bEnabled;
 	bClipDirty = true;
 	ClipRefreshTimer = 0.0;
+	// Sans découpe, les bâtiments générés se superposeraient aux tuiles : la touche C montre
+	// donc la ville Google d'origine.
+	SetShopsVisible(bEnabled);
 }
 
 void ASingaporeStreetLayer::RefreshClipping()
@@ -1071,6 +1102,10 @@ void ASingaporeStreetLayer::RefreshClipping()
 			{
 				ClipOverlay->Polygons.Add(Polygon);
 			}
+		}
+		for (ACesiumCartographicPolygon* Polygon : BuildingClips)
+		{
+			ClipOverlay->Polygons.Add(Polygon);
 		}
 	}
 	if (ClipOverlay->Polygons.Num() == 0)

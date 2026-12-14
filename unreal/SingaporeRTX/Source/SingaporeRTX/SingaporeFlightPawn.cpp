@@ -501,7 +501,7 @@ void ASingaporeFlightPawn::OnLook(const FInputActionValue& Value)
 void ASingaporeFlightPawn::OnSpeed(const FInputActionValue& Value)
 {
 	const float Notches = Value.Get<float>();
-	if (FMath::IsNearlyZero(Notches))
+	if (FMath::IsNearlyZero(Notches) || IsMenuOpen()) // menu : la molette règle la ligne survolée
 	{
 		return;
 	}

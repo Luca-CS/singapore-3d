@@ -226,6 +226,7 @@ void ASingaporeHUD::DrawMenu()
 	DrawPanel(X, Y, W, H, 0.85f);
 	DrawTextShadow(TEXT("Singapore RTX"), Accent, X + 24 * S, Y + 16 * S, GEngine->GetLargeFont(), S);
 
+	HandleMenuMouse(X, Y, W, S);
 	for (int32 i = 0; i < ItemCount; ++i)
 	{
 		FString Label;
@@ -243,7 +244,69 @@ void ASingaporeHUD::DrawMenu()
 		if (bSel) DrawPanel(X + 12 * S, Y + (62 + i * 40) * S, W - 24 * S, 34 * S, 0.6f);
 		DrawTextShadow(Label, bSel ? Accent : Ink, X + 28 * S, Y + (66 + i * 40) * S, GEngine->GetMediumFont(), S);
 	}
-	DrawTextShadow(TEXT("↑ ↓ choisir   ← → régler   Entrée valider"), Dim, X + 24 * S, Y + H - 4 * S, GEngine->GetSmallFont(), S * 1.1f);
+	DrawTextShadow(TEXT("Souris : clic gauche / droit   ·   ↑ ↓ ← → Entrée"), Dim, X + 24 * S, Y + H - 4 * S, GEngine->GetSmallFont(), S * 1.1f);
+}
+
+void ASingaporeHUD::SetMenuOpen(bool bOpen)
+{
+	bMenuOpen = bOpen;
+	APlayerController* PC = GetOwningPlayerController();
+	if (!PC)
+	{
+		return;
+	}
+	PC->bShowMouseCursor = bOpen;
+	PC->bEnableClickEvents = bOpen;
+	if (bOpen)
+	{
+		// Jeu + interface : les touches du menu (Échap, flèches, Entrée) restent actives, et le
+		// curseur ne disparaît pas quand on clique.
+		FInputModeGameAndUI Mode;
+		Mode.SetHideCursorDuringCapture(false);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+		PC->SetInputMode(Mode);
+		int32 SX = 0, SY = 0;
+		PC->GetViewportSize(SX, SY);
+		PC->SetMouseLocation(SX / 2, SY / 2);
+	}
+	else
+	{
+		PC->SetInputMode(FInputModeGameOnly());
+	}
+}
+
+void ASingaporeHUD::HandleMenuMouse(float X, float Y, float W, float S)
+{
+	APlayerController* PC = GetOwningPlayerController();
+	float MX = 0.f, MY = 0.f;
+	if (!PC || !PC->GetMousePosition(MX, MY))
+	{
+		return;
+	}
+	if (!PC->bShowMouseCursor)
+	{
+		SetMenuOpen(true); // menu ouvert par un autre chemin : rétablit le curseur
+	}
+	int32 Hover = INDEX_NONE;
+	for (int32 i = 0; i < ItemCount; ++i)
+	{
+		const float RY = Y + (62 + i * 40) * S;
+		if (MX >= X + 12 * S && MX <= X + W - 12 * S && MY >= RY && MY <= RY + 34 * S)
+		{
+			Hover = i;
+		}
+	}
+	const bool bMoved = !FMath::IsNearlyEqual(MX, LastMouse.X) || !FMath::IsNearlyEqual(MY, LastMouse.Y);
+	LastMouse = FVector2D(MX, MY);
+	if (Hover == INDEX_NONE)
+	{
+		return;
+	}
+	if (bMoved) MenuIndex = Hover; // le clavier garde la main tant que la souris ne bouge pas
+	if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)) { MenuIndex = Hover; MenuValidate(); }
+	else if (PC->WasInputKeyJustPressed(EKeys::RightMouseButton)) { MenuIndex = Hover; MenuChange(-1); }
+	else if (PC->WasInputKeyJustPressed(EKeys::MouseScrollUp)) { MenuIndex = Hover; MenuChange(1); }
+	else if (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown)) { MenuIndex = Hover; MenuChange(-1); }
 }
 
 void ASingaporeHUD::MenuMove(int32 Delta)
@@ -271,7 +334,7 @@ void ASingaporeHUD::MenuValidate()
 {
 	switch (MenuIndex)
 	{
-	case ItemResume: bMenuOpen = false; break;
+	case ItemResume: SetMenuOpen(false); break;
 	case ItemQuit: UKismetSystemLibrary::QuitGame(this, GetOwningPlayerController(), EQuitPreference::Quit, false); break;
 	default: MenuChange(1); break;
 	}

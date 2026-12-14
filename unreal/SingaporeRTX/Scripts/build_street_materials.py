@@ -237,6 +237,40 @@ def shopfront():
     finish(mat)
 
 
+def facade():
+    """Façade des bâtiments générés (prototype Chinatown, docs/BUGS.md) : enduit à la couleur du
+    sommet, fenêtres procédurales par étage en UV métriques (UV0 = (abscisse le long du mur,
+    hauteur)), allumées la nuit au hasard (UV1.x = graine du bâtiment, paramètre Night).
+    Fenêtres filtrées par leur empreinte à l'écran (fwidth) : pas de scintillement au loin."""
+    mat = new_material("M_SG_Facade")
+    g = Graph(mat)
+    night = g.node(unreal.MaterialExpressionScalarParameter, parameter_name="Night", default_value=0.0)
+    vc = g.node(unreal.MaterialExpressionVertexColor)
+    inputs = [("UV", g.uv(0), ""), ("Seed", g.uv(1), ""), ("VC", vc, ""), ("N", night, "")]
+    code = """
+float2 p = float2(UV.x / 2.6, UV.y / 3.4);
+float2 fw = max(fwidth(p), 1e-4);
+float2 c = frac(p);
+// Créneau filtré : ouverture de 0.30 à 0.72 en largeur, 0.28 à 0.80 en hauteur.
+float2 a = saturate((c - float2(0.30, 0.28)) / fw + 0.5);
+float2 b = saturate((float2(0.72, 0.80) - c) / fw + 0.5);
+float win = a.x * b.x * a.y * b.y;
+win *= saturate(p.y - 1.0);                         // pas de fenêtre au rez-de-chaussée (devantures)
+float far = saturate(max(fw.x, fw.y) * 1.5 - 0.25); // au loin : valeur moyenne, pas de motif
+win = lerp(win, 0.42 * 0.52 * saturate(p.y - 1.0), far);
+float h = frac(sin(dot(float3(floor(p.x), floor(p.y), Seed.x * 97.0), float3(12.9898, 78.233, 37.719))) * 43758.5453);
+float lit = lerp(step(0.5, h) * (0.6 + h), 0.45, far);
+float3 base = lerp(VC.rgb, float3(0.045, 0.05, 0.055), win * 0.85);
+float3 emis = win * lit * N * float3(1.0, 0.78, 0.52);
+"""
+    base = g.custom(code + "return base;", inputs)
+    emissive = g.custom(code + "return emis;", inputs)
+    g.out(base, MP.MP_BASE_COLOR)
+    g.out(emissive, MP.MP_EMISSIVE_COLOR)
+    g.out(g.const(0.8), MP.MP_ROUGHNESS)
+    finish(mat)
+
+
 def build_all():
     asphalt()
     sidewalk()
@@ -252,4 +286,7 @@ def build_all():
     glow()
     shopfront()
     plain("M_SG_Plaster", (0.55, 0.52, 0.46), 0.85)
+    facade()
+    plain("M_SG_RoofTiles", (0.36, 0.12, 0.06), 0.7, vertex_colour=True)  # teinte par travée
+    plain("M_SG_RoofFlat", (0.33, 0.32, 0.3), 0.9, vertex_colour=True)
     log("matériaux de rue construits dans " + DIR)
