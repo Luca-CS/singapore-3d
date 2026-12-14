@@ -44,6 +44,14 @@ if (Depth < 1.0e8)
         col += BaseColor.rgb * float3(1.0, 0.72, 0.48) * CityAmbient * night * lift;
     }
 
+    // ---- Eau (stencil 2) : reflet orangé de la ville, plus fort en incidence rasante ----
+    if (Stencil.r > 1.5)
+    {
+        float facing = saturate(dot(normalize(CamVec), float3(0.0, 0.0, 1.0)));
+        float fres = pow(1.0 - facing, 4.0);
+        col += float3(1.0, 0.70, 0.45) * CityAmbient * 0.35 * night * fres;
+    }
+
     // ---- Fenêtres ----
     if (Stencil.r < 0.5)
     {

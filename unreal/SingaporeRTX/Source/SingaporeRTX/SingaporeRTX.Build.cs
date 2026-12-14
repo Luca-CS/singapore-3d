@@ -6,6 +6,10 @@ public class SingaporeRTX : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
+		// Les en-têtes tiers de Cesium (nonstd/expected.hpp) incluent <windows.h> sans NOMINMAX :
+		// en build jeu, les macros min/max cassaient alors les splines de GeometryCore.
+		PrivateDefinitions.Add("NOMINMAX=1");
+
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core",

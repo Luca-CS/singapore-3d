@@ -260,7 +260,7 @@ void ASingaporeTraffic::UpdateCars(float DeltaSeconds, const ASingaporeStreetLay
 	{
 		RebuildEndpoints(Layer);
 	}
-	const int32 Target = FMath::Min(MaxCars, FMath::RoundToInt(Layer.GetLaneChunks().Num() * 0.6f * DensityScale));
+	const int32 Target = FMath::Min(MaxCars, FMath::RoundToInt(Layer.GetLaneChunks().Num() * 1.2f * DensityScale));
 	const FVector Cam = FVector(SingaporeData::ToLocal(Layer.GetCameraLonLat()), 0.0);
 
 	// Ajouter ou retirer des voitures pour suivre la densité voulue.

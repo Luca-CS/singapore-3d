@@ -25,7 +25,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	UPROPERTY(EditAnywhere, Category = "Traffic")
-	int32 MaxCars = 220;
+	int32 MaxCars = 420;
 
 	UPROPERTY(EditAnywhere, Category = "Traffic")
 	int32 MaxBuses = 14;

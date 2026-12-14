@@ -199,7 +199,11 @@ UStaticMesh* FSingaporeMeshData::BuildStaticMesh(UObject* Outer, FName Name, con
 			}
 			Description.CreateTriangle(Group, Corners);
 		}
+#if WITH_EDITORONLY_DATA
 		Mesh->GetStaticMaterials().Add(FStaticMaterial(Materials.IsValidIndex(s) ? Materials[s] : nullptr, Slot, Slot));
+#else
+		Mesh->GetStaticMaterials().Add(FStaticMaterial(Materials.IsValidIndex(s) ? Materials[s] : nullptr, Slot));
+#endif
 	}
 
 	UStaticMesh::FBuildMeshDescriptionsParams Params;

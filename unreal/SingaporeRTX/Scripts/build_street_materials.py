@@ -224,7 +224,7 @@ def build_all():
     asphalt()
     sidewalk()
     plain("M_SG_Curb", (0.33, 0.32, 0.3), 0.8)
-    plain("M_SG_Grass", (0.05, 0.1, 0.025), 0.95)
+    plain("M_SG_Grass", (0.045, 0.06, 0.03), 0.95)  # sol de fosse d'arbre : herbe rase et terre
     plain("M_SG_Leaves", (0.17, 0.3, 0.085), 0.7, specular=0.35, two_sided=True, vertex_colour=True, instance_tint=True)
     plain("M_SG_Bark", (0.075, 0.06, 0.045), 0.9)
     plain("M_SG_Metal", (0.32, 0.33, 0.34), 0.45, metallic=0.7)

@@ -710,7 +710,7 @@ void ASingaporeStreetLayer::BuildTrees(const FSingaporeCell& Cell, FBuiltCell& B
 		}
 		const FVector2f Model = FSingaporeAssets::TreeModelSize(Tree.Kind);
 		const float ScaleZ = FMath::Clamp(Tree.HeightM / Model.X, 0.25f, 3.0f);
-		const float ScaleXY = FMath::Clamp(Tree.CrownRadiusM / Model.Y, ScaleZ * 0.5f, ScaleZ * 2.0f);
+		const float ScaleXY = FMath::Clamp(Tree.CrownRadiusM / Model.Y, ScaleZ * 0.6f, ScaleZ * 1.3f); // au-delà, le tronc devient énorme
 		const uint32 Seed = Hash32(static_cast<uint64>(Tree.LonLat.X * 1e7) ^ (static_cast<uint64>(Tree.LonLat.Y * 1e7) << 20));
 		const FQuat Yaw(Up, (Seed % 360) * PI / 180.0);
 		const FQuat Base = FRotationMatrix::MakeFromXZ(East, Up).ToQuat();
@@ -951,7 +951,7 @@ bool ASingaporeStreetLayer::BuildWater(int32 Index)
 	Component->SetMobility(EComponentMobility::Movable);
 	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Component->SetCastShadow(false);
-	Component->SetCustomDepthStencilValue(1);
+	Component->SetCustomDepthStencilValue(2); // 2 = eau : reflet de la ville la nuit (post-process)
 	Component->SetRenderCustomDepth(true);
 	Component->RegisterComponent();
 	Mesh.ApplyTo(Component, {FSingaporeAssets::Get().Water}, false);

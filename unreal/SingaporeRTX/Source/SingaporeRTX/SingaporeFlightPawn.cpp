@@ -204,7 +204,7 @@ void ASingaporeFlightPawn::TickAutoShot(float DeltaSeconds)
 		{
 			const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"),
 				FString::Printf(TEXT("%s_%02d.png"), *AutoShotFile, AutoShotSeqIndex));
-			FScreenshotRequest::RequestScreenshot(Path, false, false);
+			FScreenshotRequest::RequestScreenshot(Path, true, false); // avec l'interface : crédits Google visibles
 			if (++AutoShotSeqIndex >= AutoShotSeqCount)
 			{
 				UE_LOG(LogSingapore, Display, TEXT("AutoShot : rafale de %d images terminée"), AutoShotSeqCount);
