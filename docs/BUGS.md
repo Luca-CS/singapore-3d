@@ -174,3 +174,14 @@ Ordre choisi : du plus grand gain au plus petit, chaque étape mesurée sur la v
 - `ASingaporeHUD::SetMenuOpen` passe en mode jeu + interface, avec curseur visible, centré et bloqué dans la fenêtre.
 - Survoler une ligne la sélectionne. Clic gauche : valeur suivante ou validation. Clic droit : valeur précédente. Molette : régler.
 - Les flèches et Entrée marchent toujours.
+
+## Suite du 14/12/2026 (soir)
+
+- **Toits.** `M_SG_RoofTiles` est un vrai motif de tuiles canal en terre cuite :
+  - UV en mètres ;
+  - canaux de 0,22 m, rangs de 0,32 m ;
+  - teinte qui varie par tuile et par travée ;
+  - motif filtré par `fwidth`, il passe à la teinte moyenne au loin.
+- **Voitures éblouies la nuit.** Les phares passent de 7 000 cd à 1 500 cd, portée 30 m, rayon de source 8 cm. La voiture de devant n'est plus blanchie : l'éclairement de la carrosserie à 4 m passe d'environ 400 lx à environ 90 lx.
+- **Eau du Merlion.** Revue depuis Clifford Pier à 16 h : l'eau est sombre et réfléchit Marina Bay Sands et l'ArtScience Museum, elle n'est plus en « pelouse verte ». Le défaut venait de l'eau des tuiles, visible avant que la fenêtre d'eau ne soit construite (corrigé avec le groupe B).
+- **Quota Google.** Une erreur 429 sur `root.json` donne un écran noir avec 0 % de tuiles. Elle arrive après de nombreux lancements dans la journée. C'est une limite de Google, pas un défaut du jeu. Les tests automatiques doivent vérifier « tuiles 100 % » avant de juger une capture.

@@ -271,6 +271,29 @@ float3 emis = win * lit * N * float3(1.0, 0.78, 0.52);
     finish(mat)
 
 
+def roof_tiles():
+    """Tuiles canal en terre cuite : UV0 en mètres (u le long du faîtage, v dans la pente).
+    Canaux tous les 0,22 m, rangs tous les 0,32 m ; au loin (fwidth), teinte moyenne."""
+    mat = new_material("M_SG_RoofTiles")
+    g = Graph(mat)
+    vc = g.node(unreal.MaterialExpressionVertexColor)
+    inputs = [("UV", g.uv(0), ""), ("VC", vc, "")]
+    code = """
+float2 p = float2(UV.x / 0.22, UV.y / 0.32);
+float2 fw = max(fwidth(p), 1e-4);
+float ch = 0.5 + 0.5 * cos(6.2832 * p.x);                 // profil arrondi du canal
+float row = saturate((frac(p.y) - 0.86) / fw.y + 0.5);    // ombre au recouvrement du rang
+float shade = lerp(0.72, 1.06, ch) * (1.0 - 0.35 * row);
+float far = saturate(max(fw.x, fw.y) * 2.0 - 0.5);
+shade = lerp(shade, 0.86, far);
+float n = frac(sin(dot(floor(p), float2(12.9898, 78.233))) * 43758.5453);
+float3 clay = float3(0.36, 0.12, 0.06) * VC.rgb * shade * lerp(0.9, 1.1, lerp(n, 0.5, far));
+"""
+    g.out(g.custom(code + "return clay;", inputs), MP.MP_BASE_COLOR)
+    g.out(g.custom(code + "return lerp(0.55, 0.8, 1.0 - ch);", inputs), MP.MP_ROUGHNESS)
+    finish(mat)
+
+
 def build_all():
     asphalt()
     sidewalk()
@@ -287,6 +310,6 @@ def build_all():
     shopfront()
     plain("M_SG_Plaster", (0.55, 0.52, 0.46), 0.85)
     facade()
-    plain("M_SG_RoofTiles", (0.36, 0.12, 0.06), 0.7, vertex_colour=True)  # teinte par travée
+    roof_tiles()
     plain("M_SG_RoofFlat", (0.33, 0.32, 0.3), 0.9, vertex_colour=True)
     log("matériaux de rue construits dans " + DIR)

@@ -278,13 +278,16 @@ void ASingaporeStreetLayer::BuildReplacementBuildings(const FVector2D& CentreLoc
 				const FColor RoofColour(Warm, Tint, static_cast<uint8>(Tint - (H >> 16) % 40));
 				const FVector2D R0 = Roof.Centre + Roof.AxisL * (-Roof.HalfL - O + Unit * UnitLen);
 				const FVector2D R1 = R0 + Roof.AxisL * UnitLen;
+				// UV en mètres : u le long du faîtage, v dans la pente (motif de tuiles canal du matériau).
+				const float UL = static_cast<float>(UnitLen), SL = static_cast<float>(FMath::Sqrt(FMath::Square(Roof.HalfS + O) + FMath::Square(Ridge - Low)));
+				const float U0 = static_cast<float>(Unit * UnitLen);
 				for (const double Side : {-1.0, 1.0})
 				{
 					const FVector2D E0 = R0 + CS * Side, E1 = R1 + CS * Side;
-					const int32 r0 = Mesh.AddVertex(ToW(R0, Ridge), Up, FVector2f(0.f, 0.f), Seed, RoofColour);
-					const int32 r1 = Mesh.AddVertex(ToW(R1, Ridge), Up, FVector2f(1.f, 0.f), Seed, RoofColour);
-					const int32 e1 = Mesh.AddVertex(ToW(E1, Low), Up, FVector2f(1.f, 1.f), Seed, RoofColour);
-					const int32 e0 = Mesh.AddVertex(ToW(E0, Low), Up, FVector2f(0.f, 1.f), Seed, RoofColour);
+					const int32 r0 = Mesh.AddVertex(ToW(R0, Ridge), Up, FVector2f(U0, 0.f), Seed, RoofColour);
+					const int32 r1 = Mesh.AddVertex(ToW(R1, Ridge), Up, FVector2f(U0 + UL, 0.f), Seed, RoofColour);
+					const int32 e1 = Mesh.AddVertex(ToW(E1, Low), Up, FVector2f(U0 + UL, SL), Seed, RoofColour);
+					const int32 e0 = Mesh.AddVertex(ToW(E0, Low), Up, FVector2f(U0, SL), Seed, RoofColour);
 					FVector3f Nrm = FVector3f::CrossProduct(Mesh.Positions[r1] - Mesh.Positions[r0], Mesh.Positions[e0] - Mesh.Positions[r0]).GetSafeNormal();
 					if (FVector3f::DotProduct(Nrm, Up) < 0.f) Nrm = -Nrm;
 					for (const int32 v : {r0, r1, e1, e0}) Mesh.Normals[v] = Nrm;

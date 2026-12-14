@@ -101,7 +101,8 @@ void ASingaporeTraffic::BeginPlay()
 		Light->SetIntensityUnits(ELightUnits::Candelas);
 		Light->SetIntensity(0.f);
 		Light->SetLightColor(FLinearColor(1.0f, 0.95f, 0.88f));
-		Light->SetAttenuationRadius(4500.f);
+		Light->SetAttenuationRadius(3000.f);
+		Light->SetSourceRadius(8.f);
 		Light->SetOuterConeAngle(32.f);
 		Light->SetInnerConeAngle(18.f);
 		Light->SetCastShadows(false);
@@ -381,7 +382,8 @@ void ASingaporeTraffic::UpdateHeadlights(const ASingaporeStreetLayer& Layer)
 		const FCar& Car = Cars[Near[l].Value];
 		Light->SetWorldLocationAndRotation(Car.Position + Car.Forward * 240.0 + FVector(0, 0, 70.0),
 			(Car.Forward - FVector(0, 0, 0.08)).Rotation());
-		Light->SetIntensity(7000.f * Night);
+		// 7000 cd blanchissaient la voiture de devant (≈ 400 lx à 4 m) : 1500 cd ≈ 90 lx, comme un vrai feu de croisement.
+		Light->SetIntensity(1500.f * Night);
 		Light->SetVisibility(true);
 	}
 }
