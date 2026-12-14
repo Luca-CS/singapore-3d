@@ -85,9 +85,9 @@ Piste :
 
 ---
 
-- Prototype des rez-de-chaussée de Chinatown (jalon 4b), désactivé par défaut et activable avec `-Shopfronts`. Deux défauts vus sur Pagoda Street :
-  1. Certaines travées flottent à hauteur des toits : le sol tracé est faux sous la verrière du marché. Il faudrait tracer le sol au pied de la façade, avec plusieurs échantillons.
-  2. La nuit, les vitrines ne s'allument pas : le paramètre `Night` de M_SG_Shopfront est à vérifier.
+- Prototype des rez-de-chaussée de Chinatown (jalon 4b), actif par défaut et désactivable avec `-NoShopfronts`. Deux défauts vus sur Pagoda Street :
+  1. Certaines travées flottent à hauteur des toits. Cause : là où la tuile n'a pas de collision au sol, le rayon tiré d'en dessous touche d'abord la verrière ou le toit. Correctif : on garde le sol le plus bas de 9 sondes devant la façade.
+  2. ~~Vitrines non éclairées la nuit~~ : faux diagnostic, le point de vue était sur un toit. Au niveau de la rue (South Bridge Road), elles s'allument, mais trop blanches : intensité réduite de 5 à 2.
 
 ## Avancement de la passe d'optimisation (14/12/2026)
 
@@ -113,7 +113,10 @@ Mesures dans l'éditeur, scène de Boat Quay à 14 h. `shot.ps1 -Turn 180` fait 
 - **C, à trancher.** Doublons arbres et routes : voir plus haut.
 - **Autres constats.**
   - Une image prend environ 20 ms en jeu (la rafale de captures en coûte 120, à cause de la relecture des captures).
-  - Un pic à 400 ms apparaît à chaque demi-tour : à profiler, probablement la création des collisions des tuiles nouvellement chargées.
+  - ~~Pic à 400 ms à chaque demi-tour~~ : artefact de mesure, c'était la relecture de la capture qui précède le tour. Hors de ces images, la pire image d'un demi-tour prend 53 ms (moyenne 21 ms).
+  - Téléportations 1 à 9 validées : toutes chargent en 20 à 46 s (`docs/captures/teleports-1815.png`). Le point de vue Gardens a été déplacé : il était collé aux tours de Marina Bay Sands.
+    - 3 Merlion : vue en rasant, l'eau de la baie ressemble à une pelouse verte unie. À revoir dans le matériau d'eau.
+    - 9 Bukit Timah : nos arbres flottent sur la canopée de la forêt Google (groupe C).
 
 ## Passe d'optimisation proposée
 

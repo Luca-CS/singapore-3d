@@ -27,7 +27,7 @@ namespace SingaporeViewpoints
 	/** Téléportations 1 à 9. Points de départ au-dessus de l'eau ou d'espaces dégagés. */
 	inline constexpr FSingaporeViewpoint Teleports[9] = {
 		{TEXT("Marina Bay Sands"),       103.8560, 1.2880, 200.0, 134.0, -12.0},
-		{TEXT("Gardens by the Bay"),     103.8600, 1.2850, 180.0, 133.0, -15.0},
+		{TEXT("Gardens by the Bay"),     103.8668, 1.2790, 110.0, 315.0, -12.0}, // Supertree Grove et dômes, MBS derrière
 		{TEXT("Merlion"),                103.8560, 1.2850,  60.0, 320.0,  -5.0},
 		{TEXT("Orchard Road"),           103.8380, 1.3010, 150.0, 296.0, -10.0},
 		{TEXT("Chinatown"),              103.8470, 1.2810, 120.0, 304.0, -12.0},

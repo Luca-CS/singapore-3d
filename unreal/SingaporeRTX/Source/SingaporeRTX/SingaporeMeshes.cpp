@@ -558,7 +558,7 @@ void FSingaporeAssets::SetNight(float NightFactor)
 	if (HeadLight) HeadLight->SetScalarParameterValue(TEXT("Glow"), 2.f + 60.f * N);
 	if (TailLight) TailLight->SetScalarParameterValue(TEXT("Glow"), 2.f + 20.f * N);
 	if (SignalGlow) SignalGlow->SetScalarParameterValue(TEXT("Glow"), 8.f + 30.f * N);
-	if (Shopfront) Shopfront->SetScalarParameterValue(TEXT("Night"), 5.f * N);
+	if (Shopfront) Shopfront->SetScalarParameterValue(TEXT("Night"), 2.f * N); // 5 : vitrines blanches et saturées
 }
 
 void FSingaporeAssets::AddReferencedObjects(FReferenceCollector& Collector)

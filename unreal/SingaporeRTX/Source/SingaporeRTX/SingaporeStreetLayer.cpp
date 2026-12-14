@@ -268,9 +268,8 @@ void ASingaporeStreetLayer::Tick(float DeltaSeconds)
 void ASingaporeStreetLayer::UpdateShopfronts()
 {
 	bShopsPending = false;
-	// Prototype désactivé par défaut (-Shopfronts pour l'activer) : hauteurs fausses sous les
-	// verrières et vitrines non éclairées la nuit, voir docs/BUGS.md (E).
-	static const bool bEnabled = FParse::Param(FCommandLine::Get(), TEXT("Shopfronts"));
+	// Prototype du jalon 4b, coupé par -NoShopfronts (voir docs/BUGS.md, E).
+	static const bool bEnabled = !FParse::Param(FCommandLine::Get(), TEXT("NoShopfronts"));
 	if (!bEnabled)
 	{
 		return;
@@ -366,6 +365,19 @@ void ASingaporeStreetLayer::BuildShopfronts(const FVector2D& CentreLocal)
 			{
 				continue;
 			}
+			// Sol = le plus bas de plusieurs sondes : là où la tuile n'a pas de collision au sol, le
+			// rayon tiré d'en dessous touche d'abord une verrière ou un toit (travées flottantes).
+			for (const double Ahead : {1.5, 6.0, 9.0})
+			{
+				for (const double Along : {0.2, 0.5, 0.8})
+				{
+					double H = 0.0;
+					if (TraceGroundHeight(SingaporeData::ToLonLat(A + (C - A) * Along + N * Ahead), false, H))
+					{
+						Ground = FMath::Min(Ground, H);
+					}
+				}
+			}
 
 			const int32 Bays = FMath::Max(1, FMath::FloorToInt(Len / 4.6));
 			const double W = Len / Bays;
@@ -377,7 +389,7 @@ void ASingaporeStreetLayer::BuildShopfronts(const FVector2D& CentreLocal)
 				const FVector2D Mid = A + Dir * (S + W * 0.5);
 				double G = Ground;
 				TraceGroundHeight(SingaporeData::ToLonLat((bInBay ? Mid : Edge) + N * 1.0), false, G);
-				if (FMath::Abs(G - Ground) > 3.0)
+				if (FMath::Abs(G - Ground) > 1.0)
 				{
 					G = Ground;
 				}

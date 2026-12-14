@@ -197,9 +197,12 @@ void ASingaporeFlightPawn::TickAutoShot(float DeltaSeconds)
 	if (AutoShotTurnTime >= 0.0)
 	{
 		AutoShotTurnTime += DeltaSeconds;
-		AutoShotTurnFrameMs += DeltaSeconds * 1000.0;
-		AutoShotTurnWorstMs = FMath::Max(AutoShotTurnWorstMs, DeltaSeconds * 1000.0);
-		++AutoShotTurnFrames;
+		// Les 3 premières images paient la relecture de la capture précédente : hors mesure.
+		if (++AutoShotTurnFrames > 3)
+		{
+			AutoShotTurnFrameMs += DeltaSeconds * 1000.0;
+			AutoShotTurnWorstMs = FMath::Max(AutoShotTurnWorstMs, DeltaSeconds * 1000.0);
+		}
 		float Progress = 100.f;
 		for (TActorIterator<ACesium3DTileset> It(GetWorld()); It; ++It)
 		{
@@ -213,7 +216,7 @@ void ASingaporeFlightPawn::TickAutoShot(float DeltaSeconds)
 		{
 			Yaw = AutoShotTurnStartYaw;
 			UE_LOG(LogSingapore, Display, TEXT("AutoShot : demi-tour de %.0f°, progression des tuiles min %.1f %% pendant le tour, %.1f %% au retour ; image %.1f ms en moyenne, pire %.0f ms"),
-				AutoShotTurnDeg, AutoShotTurnMinProgress, Progress, AutoShotTurnFrameMs / FMath::Max(1, AutoShotTurnFrames), AutoShotTurnWorstMs);
+				AutoShotTurnDeg, AutoShotTurnMinProgress, Progress, AutoShotTurnFrameMs / FMath::Max(1, AutoShotTurnFrames - 3), AutoShotTurnWorstMs);
 			AutoShotTurnTime = -1.0;
 			AutoShotSeqIndex = 0;
 			AutoShotSeqFrame = 0;
