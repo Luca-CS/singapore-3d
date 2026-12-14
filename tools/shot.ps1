@@ -13,6 +13,9 @@ param(
     [double]$Turn = 0,         # demi-tour de N degrés avant la rafale (tuiles jetées hors champ ? voir tools/turncheck.py)
     [string]$Exec = "",        # commandes console de diagnostic, séparées par « ; »
     [string[]]$Extra = @(),    # arguments de jeu supplémentaires (ex. -TileCacheMB=2048 -CulledSSE=16)
+    [string]$Path = "",        # trajectoire « lon,lat,h;lon,lat,h;... » après -PathDelay s de chargement
+    [double]$PathSpeed = 12,   # m/s le long de la trajectoire
+    [double]$PathDelay = 60,   # secondes de chargement avant le départ
     [string]$EngineDir = "F:\Epic Games\UE_5.8"
 )
 $ErrorActionPreference = "Stop"
@@ -32,6 +35,12 @@ if ($NoStreet) { $gameArgs += '-NoStreet' }
 if ($Seq -gt 0) { $gameArgs += "-ShotSeq=$Seq"; $gameArgs += "-ShotMove=$($Move.ToString([Globalization.CultureInfo]::InvariantCulture))" }
 $gameArgs += $Extra
 if ($Turn -ne 0) { $gameArgs += "-ShotTurn=$($Turn.ToString([Globalization.CultureInfo]::InvariantCulture))" }
+if ($Path) {
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $gameArgs += "-ShotPath=`"$Path`""; $gameArgs += "-ShotPathSpeed=$($PathSpeed.ToString($inv))"; $gameArgs += "-ShotPathDelay=$($PathDelay.ToString($inv))"
+    $out = Join-Path $root "unreal\SingaporeRTX\Saved\Screenshots\$($Name)_t00.png"
+    Get-ChildItem (Split-Path $out) -Filter "$($Name)_t*.png" -ErrorAction SilentlyContinue | Remove-Item
+}
 if ($Exec) { $gameArgs += "-ShotExec=`"$Exec`"" }
 $p = Start-Process $editor -PassThru -ArgumentList $gameArgs
 if (-not $p.WaitForExit(($MaxWait + 600) * 1000)) { $p.Kill(); throw "Le jeu ne s'est pas fermé à temps" }

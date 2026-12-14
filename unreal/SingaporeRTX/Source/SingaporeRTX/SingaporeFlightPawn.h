@@ -185,4 +185,24 @@ private:
 	double AutoShotTurnFrameMs = 0.0;
 	double AutoShotTurnWorstMs = 0.0;
 	int32 AutoShotTurnFrames = 0;
+	// Trajectoire (-ShotPath="lon,lat,h;lon,lat,h;..." -ShotPathSpeed=m/s -ShotPathDelay=s) : après
+	// le chargement, la caméra suit le tracé en balayant à gauche et à droite ; mesures chaque
+	// seconde et une image toutes les 2 s (<fichier>_tNN.png). Voir docs/BUGS.md.
+	TArray<FVector> AutoShotPath;
+	double AutoShotPathSpeed = 12.0;
+	double AutoShotPathDelay = 60.0;
+	double AutoShotPathTime = -1.0;
+	double AutoShotPathSecond = 0.0;
+	double AutoShotPathSecondMs = 0.0;
+	double AutoShotPathWorstMs = 0.0;
+	double AutoShotPathGpuMs = 0.0;
+	double AutoShotPathGameMs = 0.0;
+	double AutoShotPathRenderMs = 0.0;
+	int32 AutoShotPathFrames = 0;
+	int32 AutoShotPathShot = 0;
+	float AutoShotPathMinProgress = 100.f;
+	int32 AutoShotPathHitches = 0;
+	double AutoShotPathHeight = -1.0e9; // hauteur suivie (évitement des toits)
+	int32 AutoShotPathSkip = 0; // images ignorées après une capture (relecture de la capture)
+	bool TickAutoShotPath(float DeltaSeconds);
 };

@@ -186,7 +186,11 @@ def setup():
               # −0,3 : les photos des tuiles contiennent déjà le soleil, on les rééclaire une seconde fois
               # (−0,7 rendait le ciel de 14 h presque crépusculaire).
               override_auto_exposure_max_brightness=True, auto_exposure_max_brightness=16.5,
-              override_auto_exposure_bias=True, auto_exposure_bias=-0.3)
+              override_auto_exposure_bias=True, auto_exposure_bias=-0.3,
+              # Flou de mouvement réduit : au niveau de la rue en vol, le défaut (0,5 ; 5 %) étalait
+              # façades et enseignes (trajectoire de test, docs/BUGS.md).
+              override_motion_blur_amount=True, motion_blur_amount=0.2,
+              override_motion_blur_max=True, motion_blur_max=1.5)
     # Fenêtres procédurales et étoiles (jalon 3) ; ASingaporeEnvironment en fait une instance dynamique.
     blendable = unreal.WeightedBlendable()
     blendable.set_editor_property("weight", 1.0)

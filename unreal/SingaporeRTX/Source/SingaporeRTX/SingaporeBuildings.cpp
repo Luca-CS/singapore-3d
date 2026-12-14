@@ -153,22 +153,15 @@ bool ASingaporeStreetLayer::IsReplacedBuilding(const FSingaporeBuilding& B)
 	return B.HeightM >= 3.f && B.HeightM <= 24.f;
 }
 
-void ASingaporeStreetLayer::BuildReplacementBuildings(const FVector2D& CentreLocal)
+void ASingaporeStreetLayer::BuildReplacementBuildings(const FVector2D& CentreLocal, int32 Begin, int32 End, bool bFinish)
 {
-	for (ACesiumCartographicPolygon* Polygon : BuildingClips)
-	{
-		if (Polygon) Polygon->Destroy();
-	}
-	BuildingClips.Reset();
-
 	static const bool bEnabled = !FParse::Param(FCommandLine::Get(), TEXT("NoRebuild"));
 	const ACesiumGeoreference* Geo = Georeference();
 	FSingaporeAssets& Assets = FSingaporeAssets::Get();
-	if (!bEnabled || !Geo || !Assets.Facade)
+	if (!bEnabled || !Geo || !Assets.Facade || !RebuildMesh.IsValid())
 	{
 		return;
 	}
-	const double Start = FPlatformTime::Seconds();
 	const FVector ActorLoc = GetActorLocation();
 	auto ToW = [&](const FVector2D& Local, double H)
 	{
@@ -178,7 +171,7 @@ void ASingaporeStreetLayer::BuildReplacementBuildings(const FVector2D& CentreLoc
 	const FVector3f Up = (ToW(CentreLocal, 1.0) - ToW(CentreLocal, 0.0)).GetSafeNormal();
 
 	enum { SFacade = 0, SRoofTiles = 1, SRoofFlat = 2 };
-	FSingaporeMeshData Mesh;
+	FSingaporeMeshData& Mesh = *RebuildMesh;
 	// Enroulement robuste : l'ordre des sommets est choisi d'après la normale voulue.
 	auto Tri = [&](int32 Section, int32 a, int32 b, int32 c, const FVector3f& Nrm)
 	{
@@ -186,9 +179,10 @@ void ASingaporeStreetLayer::BuildReplacementBuildings(const FVector2D& CentreLoc
 		if (FVector3f::DotProduct(X, Nrm) >= 0.f) Mesh.AddTriangle(Section, a, b, c); else Mesh.AddTriangle(Section, a, c, b);
 	};
 
-	int32 Count = 0;
-	for (const FSingaporeBuilding& B : WorldData->Buildings)
+	int32& Count = RebuildBuildings;
+	for (int32 Bi = Begin; Bi < End; ++Bi)
 	{
+		const FSingaporeBuilding& B = WorldData->Buildings[Bi];
 		if (!IsReplacedBuilding(B))
 		{
 			continue;
@@ -348,11 +342,11 @@ void ASingaporeStreetLayer::BuildReplacementBuildings(const FVector2D& CentreLoc
 		for (const FVector2D& P : OffsetOutward(L, 0.8)) Ring.Add(SingaporeData::ToLonLat(P));
 		const FVector2D FirstPoint = Ring[0]; // copie : Add(Ring[0]) référencerait le tableau qui grandit
 		Ring.Add(FirstPoint);
-		if (ACesiumCartographicPolygon* Clip = SpawnClipPolygon(Ring)) BuildingClips.Add(Clip);
+		if (ACesiumCartographicPolygon* Clip = SpawnClipPolygon(Ring)) NextBuildingClips.Add(Clip);
 		++Count;
 	}
 
-	if (Mesh.Positions.Num() > 0)
+	if (bFinish && Mesh.Positions.Num() > 0)
 	{
 		UProceduralMeshComponent* Component = NewObject<UProceduralMeshComponent>(this);
 		Component->SetupAttachment(RootComponent);
@@ -362,8 +356,7 @@ void ASingaporeStreetLayer::BuildReplacementBuildings(const FVector2D& CentreLoc
 		Component->SetRenderCustomDepth(true); // pas de fenêtres du post-process : la façade a les siennes
 		Component->RegisterComponent();
 		Mesh.ApplyTo(Component, {Assets.Facade, Assets.RoofTiles, Assets.RoofFlat}, false);
-		ShopComponents.Add(Component);
+		Component->SetVisibility(false, true); // en coulisse jusqu'à l'échange
+		NextShopComponents.Add(Component);
 	}
-	UE_LOG(LogSingapore, Display, TEXT("Bâtiments générés : %d (%d sommets, %.0f ms)"), Count, Mesh.Positions.Num(),
-		(FPlatformTime::Seconds() - Start) * 1000.0);
 }

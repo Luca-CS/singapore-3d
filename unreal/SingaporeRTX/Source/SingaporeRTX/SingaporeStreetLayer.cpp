@@ -122,6 +122,11 @@ void ASingaporeStreetLayer::BeginPlay()
 		ClipOverlay = NewObject<UCesiumPolygonRasterOverlay>(Tiles, TEXT("StreetClipping"));
 		ClipOverlay->ExcludeSelectedTiles = false;
 		ClipOverlay->bAutoActivate = false;
+		// Raster de découpe deux fois plus fin (SSE 2 → 1) : moins de débordement sur les tuiles
+		// grossières affichées pendant le chargement. -ClipSSE= pour comparer.
+		double ClipSse = 1.0;
+		FParse::Value(FCommandLine::Get(), TEXT("ClipSSE="), ClipSse);
+		ClipOverlay->SetMaximumScreenSpaceError(ClipSse);
 		ClipOverlay->RegisterComponent();
 	}
 }
@@ -244,7 +249,7 @@ void ASingaporeStreetLayer::Tick(float DeltaSeconds)
 
 	// Une seule découpe par fenêtre complète (toutes ses cellules construites).
 	ClipRefreshTimer -= DeltaSeconds;
-	if (bClipDirty && ClipRefreshTimer <= 0.0 && !bWantsMoreCells && !bWantsMoreWater && PendingCells.Num() == 0)
+	if (bClipDirty && ClipRefreshTimer <= 0.0 && !bWantsMoreCells && !bWantsMoreWater && PendingCells.Num() == 0 && !bRebuilding)
 	{
 		RefreshClipping();
 	}
@@ -279,6 +284,11 @@ void ASingaporeStreetLayer::UpdateShopfronts()
 	{
 		return;
 	}
+	if (bRebuilding)
+	{
+		StepRebuild();
+		return;
+	}
 	const FVector2D Cam = SingaporeData::ToLocal(CameraLonLat);
 	// Au-dessus de 300 m les devantures (3 m de haut) ne se voient plus : rien à construire.
 	if (FVector2D::Distance(Cam, ShopCentreLocal) < ShopfrontRadiusM * 0.5
@@ -290,35 +300,69 @@ void ASingaporeStreetLayer::UpdateShopfronts()
 	// Construit avant la découpe de la fenêtre : un seul Refresh pour les cellules et les bâtiments.
 	if (!bLoadingWorld && PendingCells.Num() == 0 && !bWantsMoreCells && !bWantsMoreWater)
 	{
-		BuildShopfronts(Cam);
-		BuildReplacementBuildings(Cam);
-		bClipDirty = true;
-		if (bClippingEnabled)
-		{
-			SetShopsVisible(false); // montrés avec les cellules, une fois les tuiles découpées
-			bShopsHidden = true;
-		}
-		else
-		{
-			SetShopsVisible(false);
-		}
-		bShopsPending = false;
+		bRebuilding = true;
+		RebuildCentre = Cam;
+		RebuildIndex = 0;
+		RebuildMs = 0.0;
+		RebuildBays = RebuildBuildings = 0;
+		NextShopComponents.Reset();
+		NextBuildingClips.Reset();
+		NextShops = NextPillars = nullptr;
+		RebuildMesh = MakeShared<FSingaporeMeshData>();
+		StepRebuild();
 	}
 }
 
-void ASingaporeStreetLayer::BuildShopfronts(const FVector2D& CentreLocal)
+void ASingaporeStreetLayer::StepRebuild()
 {
+	bShopsPending = true;
 	const double Start = FPlatformTime::Seconds();
+	const int32 Num = WorldData->Buildings.Num();
+	while (RebuildIndex < Num && (FPlatformTime::Seconds() - Start) * 1000.0 < 3.0)
+	{
+		const int32 End = FMath::Min(Num, RebuildIndex + 16);
+		BuildShopfronts(RebuildCentre, RebuildIndex, End);
+		BuildReplacementBuildings(RebuildCentre, RebuildIndex, End, false);
+		RebuildIndex = End;
+	}
+	const bool bDone = RebuildIndex >= Num;
+	if (bDone)
+	{
+		BuildReplacementBuildings(RebuildCentre, Num, Num, true);
+	}
+	RebuildMs += (FPlatformTime::Seconds() - Start) * 1000.0;
+	if (!bDone)
+	{
+		return;
+	}
+
+	// Échange : l'ancien jeu part, le nouveau attend la découpe (un seul Refresh avec les cellules).
 	for (UActorComponent* Component : ShopComponents)
 	{
 		if (Component) Component->DestroyComponent();
 	}
-	ShopComponents.Reset();
-	ShopCentreLocal = CentreLocal;
+	for (ACesiumCartographicPolygon* Polygon : BuildingClips)
+	{
+		if (Polygon) Polygon->Destroy();
+	}
+	ShopComponents = MoveTemp(NextShopComponents);
+	BuildingClips = MoveTemp(NextBuildingClips);
+	ShopCentreLocal = RebuildCentre;
+	RebuildMesh.Reset();
+	NextShops = NextPillars = nullptr;
+	bRebuilding = false;
+	bShopsPending = false;
+	SetShopsVisible(false); // montrés avec les cellules, une fois les tuiles découpées
+	bShopsHidden = bClippingEnabled;
+	bClipDirty = true;
+	UE_LOG(LogSingapore, Display, TEXT("Rez-de-chaussée : %d travées, bâtiments générés : %d (%.0f ms étalées)"), RebuildBays, RebuildBuildings, RebuildMs);
+}
 
+void ASingaporeStreetLayer::BuildShopfronts(const FVector2D& CentreLocal, int32 Begin, int32 End)
+{
 	FSingaporeAssets& Assets = FSingaporeAssets::Get();
-	UHierarchicalInstancedStaticMeshComponent* Shops = nullptr;
-	UHierarchicalInstancedStaticMeshComponent* Pillars = nullptr;
+	UHierarchicalInstancedStaticMeshComponent*& Shops = NextShops;
+	UHierarchicalInstancedStaticMeshComponent*& Pillars = NextPillars;
 
 	// Lumières intérieures (blanc chaud, ambre, néon froid) et enseignes (rouge, or, blanc, vert, bleu).
 	static const FLinearColor Interiors[] = {
@@ -328,10 +372,12 @@ void ASingaporeStreetLayer::BuildShopfronts(const FVector2D& CentreLocal)
 	static const TSet<FString> Skip = {TEXT("roof"), TEXT("construction"), TEXT("train_station"), TEXT("pavilion"),
 		TEXT("service"), TEXT("garage"), TEXT("toilets"), TEXT("temple"), TEXT("church")};
 
-	int32 NumBays = 0;
-	for (const FSingaporeBuilding& B : WorldData->Buildings)
+	int32& NumBays = RebuildBays;
+	for (int32 Bi = Begin; Bi < End; ++Bi)
 	{
-		if (Skip.Contains(B.Kind) || B.HeightM < 4.f)
+		const FSingaporeBuilding& B = WorldData->Buildings[Bi];
+		if (Skip.Contains(B.Kind) || B.HeightM < 4.f || B.Points.Num() < 3
+			|| FVector2D::Distance(SingaporeData::ToLocal(B.Points[0]), CentreLocal) > ShopfrontRadiusM + 50.0)
 		{
 			continue;
 		}
@@ -416,8 +462,9 @@ void ASingaporeStreetLayer::BuildShopfronts(const FVector2D& CentreLocal)
 				{
 					Pillars = MakeInstances(Assets.PillarBox, true);
 					Shops = MakeInstances(Assets.ShopBox, false, 5);
-					ShopComponents.Add(Pillars);
-					ShopComponents.Add(Shops);
+					SetComponentsVisible({Pillars, Shops}, false); // en coulisse jusqu'à l'échange
+					NextShopComponents.Add(Pillars);
+					NextShopComponents.Add(Shops);
 				}
 				// Pilier enduit à chaque limite de travée (rythme des shophouses).
 				Pillars->AddInstance(FTransform(Rot, Origin + Out * 30.0 + Up * 170.0, FVector(0.45, 0.45, 3.4)), true);
@@ -442,7 +489,6 @@ void ASingaporeStreetLayer::BuildShopfronts(const FVector2D& CentreLocal)
 			}
 		}
 	}
-	UE_LOG(LogSingapore, Display, TEXT("Rez-de-chaussée : %d travées de devantures (%.0f ms)"), NumBays, (FPlatformTime::Seconds() - Start) * 1000.0);
 }
 
 void ASingaporeStreetLayer::UpdateCamera()
@@ -539,11 +585,110 @@ void ASingaporeStreetLayer::BuildCell(const FSingaporeCell& Cell)
 	BuildTrees(Cell, Built);
 	BuildNodes(Cell, Built);
 	BuildClipping(Cell, Built);
+	BuildUnderlay(Cell, Built);
 	if (bClippingEnabled && Built.ClipPolygons.Num() > 0)
 	{
 		SetCellVisible(Built, false);
 		HiddenCells.Add(Cell.Key);
 	}
+}
+
+void ASingaporeStreetLayer::BuildUnderlay(const FSingaporeCell& Cell, FBuiltCell& Built)
+{
+	// Sous-couche : un sol de pavés 0,4 m sous le sol des tuiles, sur toute la cellule. Invisible
+	// là où la tuile existe ; elle bouche les trous de la découpe quand les tuiles sont encore
+	// grossières (en mouvement, la découpe raster déborde des routes et des bâtiments, et l'on
+	// voyait le vide sous la ville, en bleu). Hauteurs par traçage depuis le dessous, comme les routes.
+	static const bool bUnderlay = !FParse::Param(FCommandLine::Get(), TEXT("NoUnderlay"));
+	if (!bUnderlay || (!bClippingEnabled && !ClipOverlay))
+	{
+		return;
+	}
+	constexpr int32 N = 32; // 250 m / 32 ≈ 7,8 m entre sommets
+	const double Step = SingaporeData::CellSizeM / N;
+	const FVector2D Origin(Cell.Key.X * SingaporeData::CellSizeM, Cell.Key.Y * SingaporeData::CellSizeM);
+	TArray<double> H;
+	TArray<bool> Ok;
+	H.SetNumZeroed((N + 1) * (N + 1));
+	Ok.SetNumZeroed((N + 1) * (N + 1));
+	int32 Found = 0;
+	for (int32 y = 0; y <= N; ++y)
+	{
+		for (int32 x = 0; x <= N; ++x)
+		{
+			double V = 0.0;
+			if (TraceGroundHeight(SingaporeData::ToLonLat(Origin + FVector2D(x * Step, y * Step)), false, V))
+			{
+				H[y * (N + 1) + x] = V;
+				Ok[y * (N + 1) + x] = true;
+				++Found;
+			}
+		}
+	}
+	if (Found < (N + 1) * (N + 1) / 4)
+	{
+		return; // tuiles pas prêtes : pas de sous-couche plutôt qu'une sous-couche fausse
+	}
+	// Minimum sur le voisinage 3×3 : un auvent ou un tablier touché par le traçage ne soulève pas la
+	// sous-couche ; les sommets sans traçage prennent le minimum de leurs voisins.
+	TArray<double> Low;
+	TArray<bool> LowOk;
+	Low.SetNumZeroed(H.Num());
+	LowOk.SetNumZeroed(H.Num());
+	for (int32 y = 0; y <= N; ++y)
+	{
+		for (int32 x = 0; x <= N; ++x)
+		{
+			double MinH = TNumericLimits<double>::Max();
+			for (int32 dy = -1; dy <= 1; ++dy)
+			{
+				for (int32 dx = -1; dx <= 1; ++dx)
+				{
+					const int32 X = x + dx, Y = y + dy;
+					if (X >= 0 && Y >= 0 && X <= N && Y <= N && Ok[Y * (N + 1) + X]) MinH = FMath::Min(MinH, H[Y * (N + 1) + X]);
+				}
+			}
+			if (MinH < TNumericLimits<double>::Max()) { Low[y * (N + 1) + x] = MinH; LowOk[y * (N + 1) + x] = true; }
+		}
+	}
+
+	FSingaporeMeshData Mesh;
+	TArray<int32> Index;
+	Index.Init(INDEX_NONE, H.Num());
+	const FVector3f Up = FVector3f((ToUnreal(SingaporeData::ToLonLat(Origin), 1.0) - ToUnreal(SingaporeData::ToLonLat(Origin), 0.0)).GetSafeNormal());
+	for (int32 i = 0; i < H.Num(); ++i)
+	{
+		if (!LowOk[i]) continue;
+		const FVector2D L = Origin + FVector2D((i % (N + 1)) * Step, (i / (N + 1)) * Step);
+		Index[i] = Mesh.AddVertex(FVector3f(ToUnreal(SingaporeData::ToLonLat(L), Low[i] - 0.4) - GetActorLocation()), Up, FVector2f(L.X, L.Y));
+	}
+	for (int32 y = 0; y < N; ++y)
+	{
+		for (int32 x = 0; x < N; ++x)
+		{
+			const int32 a = Index[y * (N + 1) + x], b = Index[y * (N + 1) + x + 1], c = Index[(y + 1) * (N + 1) + x + 1], d = Index[(y + 1) * (N + 1) + x];
+			if (a == INDEX_NONE || b == INDEX_NONE || c == INDEX_NONE || d == INDEX_NONE) continue;
+			for (const FIntVector& T : {FIntVector(a, b, c), FIntVector(a, c, d)})
+			{
+				const FVector3f Cross = FVector3f::CrossProduct(Mesh.Positions[T.Y] - Mesh.Positions[T.X], Mesh.Positions[T.Z] - Mesh.Positions[T.X]);
+				if (FVector3f::DotProduct(Cross, Up) >= 0.f) Mesh.AddTriangle(0, T.X, T.Y, T.Z); else Mesh.AddTriangle(0, T.X, T.Z, T.Y);
+			}
+		}
+	}
+	if (Mesh.Positions.Num() == 0)
+	{
+		return;
+	}
+	UProceduralMeshComponent* Component = NewObject<UProceduralMeshComponent>(this);
+	Component->SetupAttachment(RootComponent);
+	Component->SetMobility(EComponentMobility::Movable);
+	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Component->SetCastShadow(false);
+	Component->SetCustomDepthStencilValue(1);
+	Component->SetRenderCustomDepth(true);
+	Component->RegisterComponent();
+	Mesh.ApplyTo(Component, {FSingaporeAssets::Get().Sidewalk}, false);
+	Built.Components.Add(Component);
 }
 
 void ASingaporeStreetLayer::SetCellVisible(FBuiltCell& Cell, bool bVisible)
@@ -554,6 +699,14 @@ void ASingaporeStreetLayer::SetCellVisible(FBuiltCell& Cell, bool bVisible)
 		{
 			Scene->SetVisibility(bVisible, true);
 		}
+	}
+}
+
+void ASingaporeStreetLayer::SetComponentsVisible(std::initializer_list<UActorComponent*> Components, bool bVisible)
+{
+	for (UActorComponent* Component : Components)
+	{
+		if (USceneComponent* Scene = Cast<USceneComponent>(Component)) Scene->SetVisibility(bVisible, true);
 	}
 }
 
@@ -936,7 +1089,9 @@ void ASingaporeStreetLayer::BuildTrees(const FSingaporeCell& Cell, FBuiltCell& B
 		// Arbre à ciel ouvert ? Au centre et sur le pourtour de la découpe, la surface vue d'en haut
 		// ne doit pas dépasser la couronne : sinon c'est un toit, un auvent ou une façade, qu'on ne
 		// découpe pas (et l'arbre, caché ou sur un toit-jardin, n'est pas posé).
-		const double ClipR = Tree.CrownRadiusM * 0.85;
+		// Remplacement des arbres Google : la découpe couvre toute la couronne (×1,1, au moins
+		// 2,5 m), pour qu'aucun reste de l'arbre photographié ne traverse le nôtre.
+		const double ClipR = FMath::Max(Tree.CrownRadiusM * 1.1, 2.5);
 		const double MaxTop = Ground + Tree.HeightM * 1.6 + 5.0;
 		const FVector2D C = SingaporeData::ToLocal(Tree.LonLat);
 		bool bOpenSky = true;
@@ -976,7 +1131,7 @@ void ASingaporeStreetLayer::BuildTrees(const FSingaporeCell& Cell, FBuiltCell& B
 			Patches = MakeInstances(Assets.GroundPatch, false);
 			Built.Components.Add(Patches);
 		}
-		const float R = Tree.CrownRadiusM * 0.95f;
+		const float R = static_cast<float>(ClipR * 1.05); // la pelouse couvre toute la découpe
 		Patches->AddInstance(FTransform(Base, ToUnreal(Tree.LonLat, Ground + 0.04), FVector(R, R, 1.f)), true);
 
 		FSingaporeRing Ring;

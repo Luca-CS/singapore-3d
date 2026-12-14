@@ -81,13 +81,16 @@ void ASingaporeGoogleTiles::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("TileCacheMB="), CacheMB);
 	FParse::Value(FCommandLine::Get(), TEXT("TileLoads="), Loads);
 	FParse::Value(FCommandLine::Get(), TEXT("CulledSSE="), CulledSse);
+	double Sse = 16.0; // précision à l'écran (défaut Cesium) ; -TileSSE= pour comparer
+	FParse::Value(FCommandLine::Get(), TEXT("TileSSE="), Sse);
+	MaximumScreenSpaceError = Sse;
 	MaximumCachedBytes = static_cast<int64>(CacheMB) * 1024 * 1024;
 	MaximumSimultaneousTileLoads = Loads;
 	LoadingDescendantLimit = 40;
 	EnforceCulledScreenSpaceError = CulledSse > 0.0;
 	CulledScreenSpaceError = FMath::Max(CulledSse, 1.0);
-	UE_LOG(LogSingapore, Display, TEXT("Tuiles : cache %d Mo, %d chargements parallèles, précision hors champ %.0f"),
-		CacheMB, Loads, CulledSse);
+	UE_LOG(LogSingapore, Display, TEXT("Tuiles : cache %d Mo, %d chargements parallèles, précision %.0f, hors champ %.0f"),
+		CacheMB, Loads, Sse, CulledSse);
 
 	Super::BeginPlay();
 }

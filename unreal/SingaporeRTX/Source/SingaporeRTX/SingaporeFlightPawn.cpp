@@ -144,6 +144,31 @@ void ASingaporeFlightPawn::InitAutoShot()
 	FParse::Value(CommandLine, TEXT("ShotSeq="), AutoShotSeqCount);
 	FParse::Value(CommandLine, TEXT("ShotMove="), AutoShotMoveMps);
 	FParse::Value(CommandLine, TEXT("ShotTurn="), AutoShotTurnDeg);
+	FString PathSpec;
+	if (FParse::Value(CommandLine, TEXT("ShotPath="), PathSpec, false))
+	{
+		TArray<FString> Points;
+		PathSpec.TrimQuotes().ParseIntoArray(Points, TEXT(";"));
+		for (const FString& P : Points)
+		{
+			TArray<FString> C;
+			P.ParseIntoArray(C, TEXT(","));
+			if (C.Num() == 3) AutoShotPath.Add(FVector(FCString::Atod(*C[0]), FCString::Atod(*C[1]), FCString::Atod(*C[2])));
+		}
+		FParse::Value(CommandLine, TEXT("ShotPathSpeed="), AutoShotPathSpeed);
+		FParse::Value(CommandLine, TEXT("ShotPathDelay="), AutoShotPathDelay);
+		if (AutoShotPath.Num() >= 2)
+		{
+			const FVector& A = AutoShotPath[0];
+			const FSingaporeViewpoint Start{TEXT("Trajectoire"), A.X, A.Y, A.Z, 0.0, -5.0};
+			ApplyViewpoint(Start);
+			UE_LOG(LogSingapore, Display, TEXT("AutoShot : trajectoire de %d points à %.0f m/s après %.0f s"), AutoShotPath.Num(), AutoShotPathSpeed, AutoShotPathDelay);
+		}
+		else
+		{
+			AutoShotPath.Reset();
+		}
+	}
 
 	// Commandes console de diagnostic, séparées par des « ; » (ex. -ShotExec="ShowFlag.Lighting 0").
 	// Exécutées au premier tick : en BeginPlay, le pawn n'est pas encore possédé.
@@ -191,6 +216,11 @@ void ASingaporeFlightPawn::TickAutoShot(float DeltaSeconds)
 			}
 			AutoShotCommands.Reset();
 		}
+	}
+
+	if (AutoShotPath.Num() >= 2 && TickAutoShotPath(DeltaSeconds))
+	{
+		return;
 	}
 
 	// Demi-tour : 1 s pour tourner, 1 s tête tournée, 1 s pour revenir, puis la rafale démarre.
@@ -595,6 +625,120 @@ void ASingaporeFlightPawn::TeleportToViewpoint(int32 Index)
 	{
 		ApplyViewpoint(SingaporeViewpoints::Teleports[Index]);
 	}
+}
+
+bool ASingaporeFlightPawn::TickAutoShotPath(float DeltaSeconds)
+{
+	if (AutoShotElapsed < AutoShotPathDelay)
+	{
+		return true; // chargement : on attend sans capturer
+	}
+	const ACesiumGeoreference* Geo = GetGeoreference();
+	if (!Geo)
+	{
+		return false;
+	}
+	if (AutoShotPathTime < 0.0)
+	{
+		AutoShotPathTime = 0.0;
+		UE_LOG(LogSingapore, Display, TEXT("Trajet : départ"));
+	}
+	AutoShotPathTime += DeltaSeconds;
+
+	// Abscisse curviligne en mètres (équirectangulaire locale, suffisant sur quelques km).
+	const double Kx = 111320.0 * FMath::Cos(FMath::DegreesToRadians(AutoShotPath[0].Y)), Ky = 110574.0;
+	double S = AutoShotPathTime * AutoShotPathSpeed;
+	int32 Seg = 0;
+	double SegLen = 0.0;
+	for (; Seg < AutoShotPath.Num() - 1; ++Seg)
+	{
+		const FVector D = AutoShotPath[Seg + 1] - AutoShotPath[Seg];
+		SegLen = FMath::Sqrt(FMath::Square(D.X * Kx) + FMath::Square(D.Y * Ky));
+		if (S <= SegLen) break;
+		S -= SegLen;
+	}
+	const bool bDone = Seg >= AutoShotPath.Num() - 1;
+	if (bDone) { Seg = AutoShotPath.Num() - 2; S = SegLen; }
+	const FVector A = AutoShotPath[Seg], B = AutoShotPath[Seg + 1];
+	FVector P = FMath::Lerp(A, B, SegLen > 0.0 ? S / SegLen : 1.0);
+	// Évitement : on ne traverse pas les bâtiments. Point le plus haut touché par un rayon vertical
+	// ici et 30 m devant ; on garde 6 m au-dessus, on monte vite (12 m/s) et on redescend doucement.
+	{
+		const FVector2D Dir2 = FVector2D((B.X - A.X) * Kx, (B.Y - A.Y) * Ky).GetSafeNormal();
+		double Top = -1.0e9;
+		for (const double Ahead : {0.0, 15.0, 30.0})
+		{
+			const FVector Q(P.X + Dir2.X * Ahead / Kx, P.Y + Dir2.Y * Ahead / Ky, 0.0);
+			const FVector From = Geo->TransformLongitudeLatitudeHeightPositionToUnreal(FVector(Q.X, Q.Y, P.Z + 300.0));
+			const FVector To = Geo->TransformLongitudeLatitudeHeightPositionToUnreal(FVector(Q.X, Q.Y, -50.0));
+			FHitResult Hit;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(ShotPathClearance), true, this);
+			if (GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params))
+			{
+				Top = FMath::Max(Top, Geo->TransformUnrealPositionToLongitudeLatitudeHeight(Hit.ImpactPoint).Z);
+			}
+		}
+		const double Wanted = FMath::Max(P.Z, Top + 6.0);
+		if (AutoShotPathHeight < -1.0e8) AutoShotPathHeight = Wanted;
+		AutoShotPathHeight = Wanted > AutoShotPathHeight
+			? FMath::Min(Wanted, AutoShotPathHeight + 12.0 * DeltaSeconds)
+			: FMath::Max(Wanted, AutoShotPathHeight - 4.0 * DeltaSeconds);
+		P.Z = AutoShotPathHeight;
+	}
+	SetActorLocation(Geo->TransformLongitudeLatitudeHeightPositionToUnreal(P), false, nullptr, ETeleportType::TeleportPhysics);
+	Velocity = FVector::ZeroVector;
+	// Cap du segment + balayage ±40° (période 9 s), tangage qui oscille entre -18° et +6°.
+	const double Heading = FMath::RadiansToDegrees(FMath::Atan2((B.X - A.X) * Kx, (B.Y - A.Y) * Ky));
+	Yaw = Heading - 90.0 + 40.0 * FMath::Sin(AutoShotPathTime * 2.0 * PI / 9.0);
+	Pitch = -6.0 + 12.0 * FMath::Sin(AutoShotPathTime * 2.0 * PI / 13.0);
+
+	float Progress = 100.f;
+	for (TActorIterator<ACesium3DTileset> It(GetWorld()); It; ++It) Progress = FMath::Min(Progress, It->GetLoadProgress());
+	const double Ms = DeltaSeconds * 1000.0;
+	if (AutoShotPathSkip > 0)
+	{
+		--AutoShotPathSkip; // la capture d'écran coûte 250 à 400 ms : hors mesure
+	}
+	else
+	{
+		AutoShotPathSecondMs += Ms;
+		AutoShotPathWorstMs = FMath::Max(AutoShotPathWorstMs, Ms);
+		AutoShotPathGpuMs += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+		AutoShotPathGameMs += FPlatformTime::ToMilliseconds(GGameThreadTime);
+		AutoShotPathRenderMs += FPlatformTime::ToMilliseconds(GRenderThreadTime);
+		++AutoShotPathFrames;
+		if (Ms > 50.0) ++AutoShotPathHitches;
+	}
+	AutoShotPathMinProgress = FMath::Min(AutoShotPathMinProgress, Progress);
+	AutoShotPathSecond += DeltaSeconds;
+	if (AutoShotPathSecond >= 1.0 || bDone)
+	{
+		UE_LOG(LogSingapore, Display, TEXT("Trajet t=%3.0f s : %.5f %.5f h %3.0f m, tuiles min %5.1f %%, image %5.1f ms (pire %3.0f), GPU %5.1f ms, à-coups %d, jeu %4.1f ms, rendu %4.1f ms"),
+			AutoShotPathTime, P.X, P.Y, P.Z, AutoShotPathMinProgress, AutoShotPathSecondMs / FMath::Max(1, AutoShotPathFrames),
+			AutoShotPathWorstMs, AutoShotPathGpuMs / FMath::Max(1, AutoShotPathFrames), AutoShotPathHitches,
+			AutoShotPathGameMs / FMath::Max(1, AutoShotPathFrames), AutoShotPathRenderMs / FMath::Max(1, AutoShotPathFrames));
+		AutoShotPathSecond = 0.0;
+		AutoShotPathSecondMs = AutoShotPathWorstMs = AutoShotPathGpuMs = AutoShotPathGameMs = AutoShotPathRenderMs = 0.0;
+		AutoShotPathFrames = AutoShotPathHitches = 0;
+		AutoShotPathMinProgress = 100.f;
+	}
+	const int32 ShotIndex = FMath::FloorToInt(AutoShotPathTime / 2.0);
+	if (ShotIndex >= AutoShotPathShot)
+	{
+		AutoShotPathShot = ShotIndex + 1;
+		const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), FString::Printf(TEXT("%s_t%02d.png"), *AutoShotFile, ShotIndex));
+		FScreenshotRequest::RequestScreenshot(Path, true, false);
+		AutoShotPathSkip = 3;
+	}
+	if (bDone)
+	{
+		UE_LOG(LogSingapore, Display, TEXT("Trajet : arrivée après %.0f s"), AutoShotPathTime);
+		AutoShotPath.Reset();
+		bAutoShotTaken = true;
+		AutoShotQuitAt = AutoShotElapsed + 2.0;
+		return false;
+	}
+	return true;
 }
 
 void ASingaporeFlightPawn::ApplyViewpoint(const FSingaporeViewpoint& Viewpoint)

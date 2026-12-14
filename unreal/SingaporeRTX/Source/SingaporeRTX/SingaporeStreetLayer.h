@@ -160,12 +160,29 @@ private:
 	void UpdateLights();
 	/** Rez-de-chaussée procéduraux de Chinatown (jalon 4b) : devantures, enseignes, piliers. */
 	void UpdateShopfronts();
-	void BuildShopfronts(const FVector2D& CentreLocal);
+	void BuildShopfronts(const FVector2D& CentreLocal, int32 Begin, int32 End);
 	TArray<TObjectPtr<UActorComponent>> ShopComponents;
 	/** Bâtiments générés à la place des bâtiments bas des tuiles (SingaporeBuildings.cpp). */
-	void BuildReplacementBuildings(const FVector2D& CentreLocal);
+	void BuildReplacementBuildings(const FVector2D& CentreLocal, int32 Begin, int32 End, bool bFinish);
 	static bool IsReplacedBuilding(const FSingaporeBuilding& B);
 	TArray<TObjectPtr<ACesiumCartographicPolygon>> BuildingClips;
+	/** Reconstruction étalée sur plusieurs images (3 ms au plus par image) : 450 ms d'un bloc
+	 *  faisaient un à-coup à chaque recentrage. L'ancien jeu reste affiché jusqu'à l'échange. */
+	bool bRebuilding = false;
+	FVector2D RebuildCentre = FVector2D::ZeroVector;
+	int32 RebuildIndex = 0;
+	double RebuildMs = 0.0;
+	int32 RebuildBays = 0;
+	int32 RebuildBuildings = 0;
+	TArray<TObjectPtr<UActorComponent>> NextShopComponents;
+	TArray<TObjectPtr<ACesiumCartographicPolygon>> NextBuildingClips;
+	UHierarchicalInstancedStaticMeshComponent* NextShops = nullptr;
+	UHierarchicalInstancedStaticMeshComponent* NextPillars = nullptr;
+	TSharedPtr<struct FSingaporeMeshData> RebuildMesh; // partagé : type incomplet ici
+	void StepRebuild();
+	static void SetComponentsVisible(std::initializer_list<UActorComponent*> Components, bool bVisible);
+	/** Sol de secours sous les tuiles (bouche les trous de découpe sur tuiles grossières). */
+	void BuildUnderlay(const FSingaporeCell& Cell, FBuiltCell& Built);
 	bool bShopsHidden = false;
 	void SetShopsVisible(bool bVisible);
 	FVector2D ShopCentreLocal = FVector2D(1e9, 1e9);

@@ -194,3 +194,55 @@ Ordre choisi : du plus grand gain au plus petit, chaque étape mesurée sur la v
 - **`turncheck.py`.** Chaque image est ramenée à la luminosité de la référence : l'exposition qui se réadapte après le demi-tour n'est plus comptée comme une disparition. Little India passe de 63 % à 4 %.
 - **Arbres flottants à Bukit Timah.** Le maillage de la forêt est drapé sur les cimes : le traçage « sol » s'arrêtait en haut de la canopée. Un arbre n'est plus posé quand son point de traçage dépasse de plus de 3,5 m le sol le plus bas sondé à 12 m autour (canopée ou toit). On ne fait que tracer des hauteurs, comme pour les routes, sans analyser les tuiles.
 - **« TEXTURE STREAMING POOL OVER BUDGET ».** Message rouge à l'écran au-dessus de Boat Quay : le pool était à 1 000 Mo (défaut) et dépassait d'environ 11 Mo. `r.Streaming.PoolSize=1400` ; le message a disparu de la même vue.
+
+## Trajectoire scriptée et chargement du Business District (S11)
+
+**Outil.** `tools/shot.ps1 -Path "lon,lat,h;…" -PathSpeed 15 -PathDelay 60` : après 60 s de chargement, la caméra suit la polyligne à vitesse constante, en balayant ±40° en cap et −18° à +6° en tangage.
+- Chaque seconde, le journal donne :
+  - le temps d'image moyen et le pire ;
+  - le temps GPU, du fil de jeu et du fil de rendu ;
+  - les à-coups (images de plus de 50 ms) ;
+  - la progression minimale des tuiles.
+- Une capture `<nom>_tNN.png` toutes les 2 s. Les 3 images qui suivent chaque capture sont exclues des mesures.
+- La caméra reste à 6 m au-dessus du point le plus haut tracé ici et 30 m devant. Elle monte à 12 m/s et redescend à 4 m/s. Sans cela, le premier trajet traversait les bâtiments et chargeait leurs tuiles intérieures.
+- `tools/pathstats.py <log>` résume le trajet.
+
+**« Les tours chargent mal et ça lag » : causes mesurées.** Trajet du fleuve vers Raffles Place, à 120 m, puis Tanjong Pagar.
+1. **Découpe globale à chaque recentrage de fenêtre** (tous les 300 m environ). `UCesiumPolygonRasterOverlay::Refresh()` retire puis rajoute le raster sur tout le jeu de tuiles. Toutes les tuiles redeviennent non affichables, la scène retombe sur des ancêtres grossiers et se recharge : la progression passe de 70 % à 16-18 %. Dans le CBD, chaque tour compte des dizaines de tuiles fines, c'est la perte de qualité visible.
+2. **Reconstruction synchrone** des devantures et des bâtiments générés : 450 ms d'un bloc au recentrage, donc un à-coup.
+3. **Débit de chargement.** À 15 m/s au milieu des tours, 40 chargements parallèles ne suivent pas toujours, quels que soient les réglages de précision essayés :
+
+| Réglage (CBD, 137 s) | Image | Tuiles min moyenne | Secondes sous 50 % |
+|---|---|---|---|
+| SSE 16, hors champ 16 (actuel) | 14,3 ms | 49 % | 63 |
+| SSE 16, hors champ 32 | 14,0 ms | 46 % | 74 |
+| SSE 20, hors champ 32 | 13,5 ms | 52 % | 53 |
+
+Les écarts restent dans le bruit d'une passe à l'autre : la précision des tuiles n'est pas le levier.
+
+**Corrections.**
+- **Reconstruction étalée.** 3 ms au plus par image, par lots de 16 bâtiments. L'ancien jeu reste affiché jusqu'à l'échange, puis une seule découpe. Mesuré : 359-411 ms étalées. Pire image au recentrage : 128 ms (450 ms et plus avant).
+- **Raster de découpe deux fois plus fin** (`MaximumScreenSpaceError` 2 → 1, `-ClipSSE=` pour comparer). La découpe déborde moins sur les tuiles grossières affichées pendant le chargement.
+- **Sous-couche de sol.** Dalle de pavés 0,4 m sous le sol des tuiles, sur chaque cellule. Hauteurs tracées depuis le dessous, minimum 3×3. Elle bouche les trous de découpe en bleu, où l'on voyait le vide sous la ville quand les tuiles étaient grossières. `-NoUnderlay` la désactive.
+- **Flou de mouvement réduit** (0,5 → 0,2, maximum 1,5 %). En vol au niveau de la rue, il étalait façades et enseignes.
+- **Arbres Google remplacés par les nôtres.** La découpe de chaque arbre NParks couvre toute sa couronne (×1,1, au moins 2,5 m) au lieu de 85 %, et la pelouse sous l'arbre couvre la découpe.
+- **Avertissement rouge « RAY TRACING GEOMETRY ALWAYS RESIDENT ».** Nos maillages générés (83 Mo sur un pool de 400 Mo) sont toujours résidents par nature. Seuil de l'avertissement porté à 60 %.
+- `-TileSSE=` et `-CulledSSE=` permettent de comparer d'autres précisions.
+
+**Résultat.** Même trajet, toutes corrections, trois passes :
+- tuiles min moyenne 53 à 65 % (46 à 52 % avant) ;
+- 22 à 52 s sous 50 % (53 à 74 avant) ;
+- image 13,9 ms (jeu 13,1, rendu 10,7, GPU 11,0) ;
+- pire image au recentrage 107-128 ms.
+
+Les tours de Raffles Place sont nettes à 90 m. La sous-couche ne coûte rien : 14,2 ms sans, 13,9 ms avec.
+
+Le fil de jeu est le goulot quand les tuiles arrivent en masse : 20-23 ms, création des maillages et des collisions Cesium. Il reste un à-coup isolé (110-180 ms) par passe, hors recentrage, d'origine non identifiée : ramasse-miettes ou lot de tuiles.
+
+**Pistes du joueur.**
+- **Brouillard.** Cesium choisit les tuiles par erreur à l'écran (SSE). Un brouillard Unreal seul cache le lointain mais ne réduit pas ce qui est chargé. La « fog culling » de Cesium ne coupe qu'au-delà de centaines de kilomètres avec la table de densité par défaut. Pour un vrai gain, il faudrait modifier le plugin (table `fogDensityTable` plus dense, environ 6 km au sol), avec un brouillard Unreal assorti pour masquer la coupure. Le gain serait faible ici : les tuiles lointaines sont déjà grossières et peu coûteuses, la charge est dans les 300 premiers mètres.
+- **Nanite.** Il exige des maillages construits hors ligne en clusters. Les tuiles Google arrivent en flux, au moment de l'exécution : Nanite ne peut pas les traiter, et SPEC §2 interdit d'en dériver des maillages à stocker. Le format 3D Tiles est déjà le mécanisme équivalent : une hiérarchie de niveaux de détail choisie par erreur géométrique à l'écran, la même idée que les clusters Nanite, mais par tuile plutôt que par cluster. Nanite reste possible pour nos propres maillages (bâtiments générés, arbres), mais ils sont légers ; le gain serait négligeable.
+
+**Défauts vus sur les captures, non corrigés.**
+- Morceaux d'arbres Google sans entrée NParks, coupés à moitié par une découpe de place ou de rue (Chinatown). Ils flottent au-dessus de nos pavés.
+- Travées de devantures posées sur des bâtiments du front d'eau (Fullerton) : boîtes colorées sans boutique derrière.
