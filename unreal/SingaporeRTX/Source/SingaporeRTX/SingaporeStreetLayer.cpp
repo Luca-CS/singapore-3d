@@ -464,6 +464,9 @@ void ASingaporeStreetLayer::StreamCells()
 	if (FVector2D::Distance(CamLocal, WindowCentre) > WindowStepM)
 	{
 		WindowCentre = CamLocal; // les cellules sorties de la fenêtre partiront au prochain RefreshClipping
+		FailedWater.Reset(); // nouvelle fenêtre : les plans d'eau abandonnés ont droit à de nouveaux essais
+		WaterAttempts.Reset();
+		bWantsMoreWater = true;
 	}
 	const int32 Reach = FMath::CeilToInt(RadiusM / SingaporeData::CellSizeM) + 1;
 	const FIntPoint Center = SingaporeData::CellOf(SingaporeData::ToLonLat(WindowCentre));
@@ -1164,6 +1167,14 @@ void ASingaporeStreetLayer::UpdateWater()
 		if (BuildWater(i))
 		{
 			++BuiltThisTick;
+		}
+		else if (++WaterAttempts.FindOrAdd(i) >= 12)
+		{
+			FailedWater.Add(i);
+		}
+		else
+		{
+			bWantsMoreWater = true; // la découpe attend encore un peu ce plan d'eau
 		}
 	}
 }

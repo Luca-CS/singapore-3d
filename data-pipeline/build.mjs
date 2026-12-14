@@ -7,7 +7,7 @@
 //   coastline.json       contour des îles (minimap)
 //   areas.json           sous-zones et planning areas URA 2019
 //   bus.json, mrt.json   lignes de bus, voies de MRT (portions aériennes marquées)
-//   buildings-chinatown.json  emprises pour le prototype des rez-de-chaussée (jalon 4b)
+//   buildings-central.json    emprises du centre historique (devantures 4b, bâtiments générés)
 import { readFile, rm, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import polygonClipping from 'polygon-clipping';
@@ -285,8 +285,8 @@ for (const el of (await osm('rail-ways')).elements) {
 }
 log(`  ${railWays.length} voies ferrées, ${railWays.filter((w) => w.el).length} aériennes`);
 
-log('bâtiments de Chinatown…');
-const buildings = (await osm('buildings-chinatown')).elements.filter((e) => e.geometry).map((e) => {
+log('bâtiments du centre historique…');
+const buildings = (await osm('buildings-central')).elements.filter((e) => e.geometry).map((e) => {
   const t = e.tags || {};
   return {
     id: e.id, lv: parseInt(t['building:levels'], 10) || undefined, h: parseFloat(t.height) || undefined,
@@ -340,14 +340,14 @@ await writeJson(path.join(DATA, 'coastline.json'), islands);
 await writeJson(path.join(DATA, 'areas.json'), { subzones, planningAreas });
 await writeJson(path.join(DATA, 'bus.json'), busRoutes);
 await writeJson(path.join(DATA, 'mrt.json'), railWays);
-await writeJson(path.join(DATA, 'buildings-chinatown.json'), buildings);
+await writeJson(path.join(DATA, 'buildings-central.json'), buildings);
 await writeJson(path.join(DATA, 'manifest.json'), {
   generated: new Date().toISOString(),
   origin: ORIGIN, cellSizeM: CELL_M, cells: cellIndex,
   counts: {
     roads: Object.keys(roads).length, nodes: nodeCount, trees: treeCount, water: water.length, islands: islands.length,
     subzones: subzones.length, planningAreas: planningAreas.length, busRoutes: busRoutes.length,
-    railWays: railWays.length, buildingsChinatown: buildings.length, clipPolygons: clipPolys,
+    railWays: railWays.length, buildingsCentral: buildings.length, clipPolygons: clipPolys,
   },
   sources: [
     { data: 'routes, nœuds, eau, littoral, bus, MRT, bâtiments', source: 'OpenStreetMap via Overpass', licence: 'ODbL', credit: '© OpenStreetMap contributors' },

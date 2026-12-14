@@ -337,7 +337,10 @@ TSharedPtr<FSingaporeWorldData> FSingaporeWorldData::Load()
 		}
 	}
 
-	if (const TSharedPtr<FJsonValue> Buildings = ReadJson(TEXT("buildings-chinatown.json")))
+	// Centre historique ; ancien fichier (Chinatown seul) en repli pour les données plus anciennes.
+	TSharedPtr<FJsonValue> Buildings = ReadJson(TEXT("buildings-central.json"));
+	if (!Buildings) Buildings = ReadJson(TEXT("buildings-chinatown.json"));
+	if (Buildings)
 	{
 		for (const TSharedPtr<FJsonValue>& V : Buildings->AsArray())
 		{

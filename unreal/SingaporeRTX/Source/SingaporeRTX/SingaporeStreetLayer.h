@@ -123,6 +123,9 @@ private:
 	TMap<FIntPoint, TFuture<TSharedPtr<FSingaporeCell>>> PendingCells;
 	TMap<int32, FBuiltWater> BuiltWater;
 	TSet<int32> FailedWater;
+	/** Essais ratés (sol introuvable) : au-delà de 12, abandon jusqu'au prochain recentrage, pour
+	 *  qu'un plan d'eau posé en retard ne relance pas une découpe globale (docs/BUGS.md groupe B). */
+	TMap<int32, int32> WaterAttempts;
 
 	TArray<TSharedPtr<FSingaporeLaneChunk>> LaneChunks;
 	int32 LaneChunksVersion = 0;

@@ -26,8 +26,13 @@ def main():
     frames = sorted(folder.glob(f"{name}_[0-9][0-9].png"))
     if not frames:
         sys.exit("aucune image de rafale")
-    diffs = [float(np.abs(load(f) - ref).mean()) for f in frames]
-    changed = [float((np.abs(load(f) - ref) > 0.08).mean() * 100) for f in frames[:1]]
+    # L'exposition automatique se réadapte après le demi-tour (ciel dans le champ) : on ramène
+    # chaque image à la luminosité moyenne de la référence, pour ne mesurer que la géométrie.
+    def norm(img):
+        m = img[img > 0].mean()
+        return img * (ref[ref > 0].mean() / max(m, 1e-4))
+    diffs = [float(np.abs(norm(load(f)) - ref).mean()) for f in frames]
+    changed = [float((np.abs(norm(load(f)) - ref) > 0.08).mean() * 100) for f in frames[:1]]
     print(f"demi-tour : écart au retour {diffs[0]:.4f} (pixels changés {changed[0]:.1f} %), "
           f"après {len(frames)} images {diffs[-1]:.4f}")
 

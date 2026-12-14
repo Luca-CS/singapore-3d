@@ -193,6 +193,10 @@ void ASingaporeStreetLayer::BuildReplacementBuildings(const FVector2D& CentreLoc
 		{
 			continue;
 		}
+		if (B.Points.Num() < 3 || FVector2D::Distance(SingaporeData::ToLocal(B.Points[0]), CentreLocal) > ShopfrontRadiusM + 50.0)
+		{
+			continue; // rejet rapide : 9 000 emprises dans le centre historique
+		}
 		TArray<FVector2D> L;
 		for (const FVector2D& P : B.Points) L.Add(SingaporeData::ToLocal(P));
 		if (L.Num() > 3 && L[0].Equals(L.Last(), 0.01)) L.Pop();

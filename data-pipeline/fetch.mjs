@@ -20,6 +20,9 @@ const NODE_HIGHWAY = new Set(['traffic_signals', 'crossing', 'bus_stop', 'street
 const RAIL = new Set(['subway', 'light_rail', 'monorail']);
 const RAIL_ROUTES = new Set(['subway', 'light_rail', 'monorail', 'train']);
 const CHINATOWN = { s: 1.2770, w: 103.8400, n: 1.2875, e: 103.8490 };
+// Centre historique (bâtiments générés) : Tiong Bahru, Chinatown, Tanjong Pagar, quais, Kampong Glam, Little India.
+const CENTRAL = { s: 1.2700, w: 103.8240, n: 1.3150, e: 103.8650 };
+const inBox = (p, b) => p && p.lat >= b.s && p.lat <= b.n && p.lon >= b.w && p.lon <= b.e;
 const isWater = (t) => t.natural === 'water' || t.waterway === 'riverbank' || t.landuse === 'reservoir';
 
 const exists = async (f) => { try { await stat(f); return true; } catch { return false; } };
@@ -60,6 +63,16 @@ if (force || !(await exists(path.join(RAW, 'osm-roads.json')))) {
     await writeJson(path.join(RAW, `osm-${name}.json`), data);
     console.log(`  osm-${name} : ${data.elements.length} éléments`);
   }
+}
+if (force || !(await exists(path.join(RAW, 'osm-buildings-central.json')))) {
+  const sets = await readOsmExtract(path.join(RAW, 'Singapore.osm.gz'), {
+    nodes: () => [],
+    ways: (t, refs, nodeAt) => (t.building && inBox(nodeAt(refs[0]), CENTRAL) ? ['buildings-central'] : []),
+    relations: () => [],
+  });
+  const data = sets.get('buildings-central') ?? { elements: [] };
+  await writeJson(path.join(RAW, 'osm-buildings-central.json'), data);
+  console.log(`  osm-buildings-central : ${data.elements.length} éléments`);
 }
 
 console.log('URA Master Plan 2019 (data.gov.sg, Singapore Open Data Licence) :');

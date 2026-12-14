@@ -185,3 +185,10 @@ Ordre choisi : du plus grand gain au plus petit, chaque étape mesurée sur la v
 - **Voitures éblouies la nuit.** Les phares passent de 7 000 cd à 1 500 cd, portée 30 m, rayon de source 8 cm. La voiture de devant n'est plus blanchie : l'éclairement de la carrosserie à 4 m passe d'environ 400 lx à environ 90 lx.
 - **Eau du Merlion.** Revue depuis Clifford Pier à 16 h : l'eau est sombre et réfléchit Marina Bay Sands et l'ArtScience Museum, elle n'est plus en « pelouse verte ». Le défaut venait de l'eau des tuiles, visible avant que la fenêtre d'eau ne soit construite (corrigé avec le groupe B).
 - **Quota Google.** Une erreur 429 sur `root.json` donne un écran noir avec 0 % de tuiles. Elle arrive après de nombreux lancements dans la journée. C'est une limite de Google, pas un défaut du jeu. Les tests automatiques doivent vérifier « tuiles 100 % » avant de juger une capture.
+- **Bâtiments générés étendus au centre historique.** Couverture : Tiong Bahru, Chinatown, Tanjong Pagar, les quais, Kampong Glam et Little India (`buildings-central.json`, 9 440 emprises OSM).
+  - Little India : 318 bâtiments, 1 030 polygones de découpe, une seule découpe.
+  - Kampong Glam : 350 bâtiments.
+  - Boat Quay : 240 bâtiments, demi-tour à 0,2 %.
+- **Découpe relancée pendant un demi-tour (Kampong Glam).** Cause : un plan d'eau qui ne trouvait pas encore le sol sous les tuiles était réessayé sans fin. Posé en retard, après le demi-tour, il relançait une découpe globale, et les tuiles retombaient à 16 %.
+  - Correction : 12 essais (environ 3 s), pendant lesquels la découpe attend, puis abandon jusqu'au prochain recentrage de la fenêtre. La tuile garde alors son eau d'origine.
+- **`turncheck.py`.** Chaque image est ramenée à la luminosité de la référence : l'exposition qui se réadapte après le demi-tour n'est plus comptée comme une disparition. Little India passe de 63 % à 4 %.
