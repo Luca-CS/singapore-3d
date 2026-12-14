@@ -915,6 +915,24 @@ void ASingaporeStreetLayer::BuildTrees(const FSingaporeCell& Cell, FBuiltCell& B
 			continue;
 		}
 
+		// Posé sur une canopée ou un toit ? En forêt (Bukit Timah) le maillage est drapé sur les
+		// cimes : le traçage « sol » s'arrête au sommet des arbres et l'arbre flottait dessus. On
+		// compare au sol le plus bas à 12 m alentour ; plus de 3,5 m d'écart = pas le vrai sol.
+		{
+			const FVector2D Centre = SingaporeData::ToLocal(Tree.LonLat);
+			double Lowest = Ground;
+			for (int32 q = 0; q < 6; ++q)
+			{
+				double H = 0.0;
+				const FVector2D P = Centre + FVector2D(FMath::Cos(q * PI / 3.0), FMath::Sin(q * PI / 3.0)) * 12.0;
+				if (TraceGroundHeight(SingaporeData::ToLonLat(P), false, H)) Lowest = FMath::Min(Lowest, H);
+			}
+			if (Ground - Lowest > 3.5)
+			{
+				continue;
+			}
+		}
+
 		// Arbre à ciel ouvert ? Au centre et sur le pourtour de la découpe, la surface vue d'en haut
 		// ne doit pas dépasser la couronne : sinon c'est un toit, un auvent ou une façade, qu'on ne
 		// découpe pas (et l'arbre, caché ou sur un toit-jardin, n'est pas posé).
