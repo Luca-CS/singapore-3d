@@ -1,0 +1,152 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "SingaporeFlightPawn.generated.h"
+
+class UCameraComponent;
+class USphereComponent;
+class UInputAction;
+class UInputMappingContext;
+class ACesiumGeoreference;
+class ACesiumSunSky;
+struct FInputActionValue;
+struct FInputActionInstance;
+struct FSingaporeViewpoint;
+
+/**
+ * Vol créatif (SPEC §3) : ZQSD/WASD, Espace/Shift, Ctrl ×4, molette 2–1 500 m/s,
+ * inertie légère, pas de roulis, verticale locale (géoréférence Cesium),
+ * collisions par sweep sphérique avec glissement, téléportations 1–9, heure [ ].
+ */
+UCLASS()
+class SINGAPORERTX_API ASingaporeFlightPawn : public APawn
+{
+	GENERATED_BODY()
+
+public:
+	ASingaporeFlightPawn();
+
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	/** Téléportation 0..8 (touches 1..9). */
+	UFUNCTION(BlueprintCallable, Category = "Singapore")
+	void TeleportToViewpoint(int32 Index);
+
+	/** Heure locale SGT en heures décimales (18.25 = 18:15). */
+	UFUNCTION(BlueprintCallable, Category = "Singapore")
+	void SetLocalTime(double Hours);
+
+	UFUNCTION(BlueprintPure, Category = "Singapore")
+	double GetLocalTime() const { return LocalTimeHours; }
+
+	UFUNCTION(BlueprintPure, Category = "Singapore")
+	double GetSpeedSetting() const { return SpeedMps; }
+
+	UPROPERTY(EditAnywhere, Category = "Flight", meta = (Units = "MetersPerSecond"))
+	double MinSpeedMps = 2.0;
+
+	UPROPERTY(EditAnywhere, Category = "Flight", meta = (Units = "MetersPerSecond"))
+	double MaxSpeedMps = 1500.0;
+
+	UPROPERTY(EditAnywhere, Category = "Flight", meta = (Units = "MetersPerSecond"))
+	double SpeedMps = 50.0;
+
+	/** Facteur appliqué à chaque cran de molette (échelle log). */
+	UPROPERTY(EditAnywhere, Category = "Flight")
+	double SpeedStep = 1.25;
+
+	UPROPERTY(EditAnywhere, Category = "Flight")
+	double SprintMultiplier = 4.0;
+
+	/** Réactivité de l'inertie (1/s) : plus c'est grand, moins il y a d'inertie. */
+	UPROPERTY(EditAnywhere, Category = "Flight")
+	double Responsiveness = 6.0;
+
+	/** Au-delà, seules les surfaces « sol » (normale vers le haut) bloquent. */
+	UPROPERTY(EditAnywhere, Category = "Flight", meta = (Units = "MetersPerSecond"))
+	double GroundOnlyAboveMps = 300.0;
+
+	/** Degrés par unité de souris. */
+	UPROPERTY(EditAnywhere, Category = "Flight")
+	double LookSensitivity = 0.15;
+
+	UPROPERTY(EditAnywhere, Category = "Time")
+	double SpawnTimeHours = 18.25;
+
+	UPROPERTY(EditAnywhere, Category = "Time")
+	double TimeStepHours = 0.5;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<USphereComponent> Collision;
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UCameraComponent> Camera;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> Mapping;
+
+	UPROPERTY(Transient) TObjectPtr<UInputAction> MoveForwardAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> MoveRightAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> MoveUpAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> LookAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> SprintAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> SpeedAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> TimeAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> ScreenshotAction;
+	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> TeleportActions;
+
+	void CreateInputObjects();
+
+	void OnMoveForward(const FInputActionValue& Value);
+	void OnMoveRight(const FInputActionValue& Value);
+	void OnMoveUp(const FInputActionValue& Value);
+	void OnLook(const FInputActionValue& Value);
+	void OnSprint(const FInputActionValue& Value);
+	void OnSpeed(const FInputActionValue& Value);
+	void OnTime(const FInputActionValue& Value);
+	void OnScreenshot(const FInputActionValue& Value);
+	void OnTeleport(const FInputActionInstance& Instance);
+
+	ACesiumGeoreference* GetGeoreference() const;
+	ACesiumSunSky* GetSunSky() const;
+
+	/** Repère local est-sud-haut → Unreal à la position courante. */
+	FQuat LocalFrame() const;
+
+	void ApplyViewpoint(const FSingaporeViewpoint& Viewpoint);
+	void MoveWithCollisions(const FVector& Delta, bool bGroundOnly);
+	void PushOutIfStuck();
+	void ShowMessage(const FString& Text, FColor Color = FColor::White) const;
+
+	FVector Velocity = FVector::ZeroVector;
+	double ForwardInput = 0.0;
+	double RightInput = 0.0;
+	double UpInput = 0.0;
+	bool bSprint = false;
+
+	/** Orientation dans le repère local (lacet 0 = est, sens horaire vu du dessus). */
+	double Yaw = 0.0;
+	double Pitch = 0.0;
+
+	double LocalTimeHours = 18.25;
+
+	// Capture automatique (tests visuels) :
+	//   -AutoShot [-ShotView=0..9] [-ShotHour=18.25] [-ShotFile=Nom] [-ShotMaxWait=240]
+	// Se place au point de vue (0 = spawn), attend le chargement des tuiles, capture, puis quitte.
+	void InitAutoShot();
+	void TickAutoShot(float DeltaSeconds);
+	bool bAutoShot = false;
+	bool bAutoShotTaken = false;
+	double AutoShotElapsed = 0.0;
+	double AutoShotStable = 0.0;
+	double AutoShotMaxWait = 240.0;
+	double AutoShotQuitAt = -1.0;
+	FString AutoShotFile = TEXT("AutoShot");
+	TArray<FString> AutoShotCommands;
+};

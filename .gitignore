@@ -18,3 +18,8 @@ unreal/**/DerivedDataCache/
 unreal/**/.vs/
 unreal/**/*.sln
 unreal/**/*.VC.db
+!**/Config/Secrets.example.ini
+unreal/**/Plugins/CesiumForUnreal/
+
+# cache HTTP de Cesium : contient des tuiles Google (jamais versionné, SPEC §2)
+**/cesium-request-cache.sqlite*

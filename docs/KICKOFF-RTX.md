@@ -5,7 +5,7 @@ Tu es la session de développement de **Singapore RTX** (Unreal Engine 5) sur le
 Le contexte vient d'une session de spécification sur le laptop de l'utilisateur. Les choix (UE5 pour la RTX, web pour le laptop, couche rue avec voitures, bus, MRT et piétons) sont **décidés** : ne les remets pas en cause.
 
 ## Règles
-- **Conditions Google (SPEC §2)** : rien de dérivé des tuiles, pas d'IA sur leurs rendus, pas de clipping par défaut, crédits toujours visibles.
+- **Conditions Google (SPEC §2)** : rien de dérivé des tuiles, pas d'IA sur leurs rendus, crédits toujours visibles. Le clipping est autorisé et prévu (SPEC §4f), avec des zones issues de l'open data uniquement.
 - **Le token Cesium ion** reste dans un fichier local non commité. Ne le demande jamais dans le chat : demande à l'utilisateur de le coller lui-même dans le fichier.
 - **Ce que tu ne fais jamais à la place de l'utilisateur** : comptes Epic, Fab, NVIDIA et Cesium, connexions, acceptation des CGU. Demande-lui de le faire et explique comment.
 - **Git** : l'utilisateur a choisi de synchroniser les deux machines par ce repo GitHub privé. Fais un commit et un push à la fin de chaque jalon. Les `.uasset` et `.umap` passent par Git LFS.

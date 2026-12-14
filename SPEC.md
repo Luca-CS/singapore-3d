@@ -17,6 +17,7 @@ Les deux produits partagent les mêmes **données ouvertes précalculées** (`da
 
 - **Les tuiles Google** donnent la forme réelle de toute l'île : silhouette, façades, monuments. C'est la couche « loin et en hauteur ».
 - **La couche « rue »**, reconstruite depuis l'open data, est posée **par-dessus** les tuiles dans un rayon d'environ 500 m autour de la caméra : chaussée PBR (matériaux qui réagissent à la lumière), marquages, trottoirs, arbres en vraie 3D, mobilier urbain, lampadaires qui éclairent, voitures, bus, MRT, piétons. C'est ce qui rapproche le rendu d'un jeu au ras du sol.
+- **Les tuiles sont découpées** (clipping, §4f) là où la couche rue les remplace : chaussées, eau, couronnes d'arbres. On ne voit donc plus les voitures figées ni les arbres « en bouillie » sous nos objets.
 - **L'éclairage de niveau jeu AAA** (Lumen, MegaLights, nuages volumétriques, DLSS) unifie le tout, de jour comme de nuit.
 
 **Résultat visé** : en survol, mieux que Google Earth et proche de MSFS. Au ras du sol, un rendu de jeu vidéo sur les rues, avec les vraies façades de Singapour autour.
@@ -28,7 +29,7 @@ Ces règles ne se négocient pas, même pour un usage perso :
 - ❌ Créer des modèles 3D, des Gaussian splats ou des maillages à partir des tuiles ou de leurs rendus.
 - ❌ Analyse d'image, interprétation par machine, détection d'objets sur les tuiles. Donc pas d'IA appliquée aux rendus des tuiles, ni de « photo mode IA ».
 - ❌ Précharger, stocker ou mettre en cache les tuiles hors du cache normal du moteur. Pas de mode hors ligne.
-- ⚠️ **Découper les tuiles** (clipping) pour retirer les arbres « en bouillie » ou les voitures figées : les conditions ne disent rien. **Pas de clipping par défaut**, on superpose seulement.
+- ✅ **Découper les tuiles** (clipping) pour retirer les arbres « en bouillie », les voitures figées ou l'eau plate : les conditions ne l'interdisent pas explicitement, **décision de l'utilisateur : le clipping fait partie du projet** (§4f). Garde-fous : les zones découpées viennent **uniquement de l'open data** (OSM, NParks, URA), jamais d'une analyse des tuiles ; on ne fait que masquer au rendu, rien n'est extrait ni stocké ; le clipping se coupe d'une touche.
 - ✅ Attribution : logo « Google Maps » plus les crédits de chaque tuile, toujours visibles. Dans une scène hybride, il faut indiquer quelle partie vient de Google.
 
 Par défaut, le ré-éclairage et les shaders appliqués aux tuiles au moment du rendu sont considérés comme autorisés : les conditions n'en parlent pas, et ce n'est qu'un rendu, sans extraction.
@@ -96,6 +97,19 @@ Par défaut, le ré-éclairage et les shaders appliqués aux tuiles au moment du
 - **Ordre de sacrifice** : piétons → densité du trafic → rayon de la couche rue → réflexions Lumen en matériel → qualité des nuages.
 - Un seul mode « RTX ». Le mode « Laptop », c'est le produit web.
 
+### 4f. Découpe des tuiles (clipping)
+But : faire disparaître des tuiles ce que la couche rue remplace, pour que nos objets ne se superposent plus à leurs « fantômes » (arbres en bouillie, voitures figées, eau plate et texturée).
+
+- **Outil** : `UCesiumPolygonRasterOverlay` de Cesium for Unreal, alimenté par des `ACesiumCartographicPolygon` générés depuis `data/`. Le matériau maison des tuiles (§4a) garde la couche de clipping de Cesium. `ExcludeSelectedTiles` est désactivé sauf pour les zones entièrement remplacées.
+- **Ce qu'on découpe, par priorité** :
+  1. **Chaussées** : corridors des routes OSM (largeur selon le nombre de voies + trottoirs), dans le rayon de la couche rue seulement. Retire les voitures figées ; notre chaussée PBR, nos bordures et nos trottoirs prennent la place.
+  2. **Eau** : polygones OSM de la baie, de la rivière et des réservoirs. L'eau UE réfléchissante (§4b, jalon 6) remplace l'eau des tuiles. Pas de limite de rayon : l'eau est un gros gain visuel en survol.
+  3. **Arbres** : empreinte de la couronne (rayon selon l'espèce) autour de chaque arbre que nous plaçons, plus un patch de sol (pelouse, terre) pour combler le trou. Les parcs entiers ne sont découpés que si leur sol est entièrement reconstruit.
+- **Streaming** : les polygones suivent les cellules de 250 m de la couche rue et sont fusionnés par cellule pour limiter leur nombre. Hors rayon, on ne découpe que l'eau.
+- **Pas de trou visible** : on ne découpe une zone qu'une fois son remplaçant chargé ; sinon on voit le vide sous les tuiles.
+- **Interrupteur** : touche `C` pour couper ou remettre le clipping (comparaison avant/après), et réglage par catégorie dans le menu pause.
+- **Données** : `data-pipeline` produit `clip/roads`, `clip/water` et `clip/trees` par cellule (§5).
+
 ## 5. Données partagées (`data-pipeline/` → `data/`)
 
 Ce sont des scripts Node qui produisent du GeoJSON ou du JSON découpé en cellules. Ils sont réutilisés par UE5 (import C++ au runtime) et par le web.
@@ -109,6 +123,7 @@ Ce sont des scripts Node qui produisent du GeoJSON ou du JSON découpé en cellu
 | Arrêts et lignes de bus | OSM (LTA DataMall en option) |
 | Lignes MRT et portions aériennes | OSM |
 | Contour de l'île (minimap) | OSM |
+| Zones de clipping (chaussées, eau, couronnes d'arbres) | Dérivées des jeux ci-dessus, jamais des tuiles (§4f) |
 
 **Les données OSM sont crédités dans l'interface (« © OpenStreetMap contributors »).**
 
@@ -143,21 +158,30 @@ Je ne peux faire aucune de ces étapes : elles demandent des comptes, des connex
 |---|---|---|
 | 1 | Socle | Projet C++ qui compile, Cesium + tuiles Google, géoréférence Singapour, ciel, nuages et brume, Unreal MCP actif |
 | 2 | Vol | Pawn complet (§3), collisions avec les tuiles, téléportations 1–9 |
-| 3 | Heure + tuiles | Cycle jour/nuit, matériau maison des tuiles (assombrissement et fenêtres), monuments éclairés |
+| 3 | Heure + tuiles | Cycle jour/nuit, matériau maison des tuiles (assombrissement et fenêtres, couche de clipping conservée), monuments éclairés, premier test de clipping sur un polygone fait main |
 | 4 | Données | `data-pipeline` produit toutes les données du §5 |
+| 4b | Compléments | Arbres TreesSG importés depuis `cheeaun/exploretrees-sg` (licence et fraîcheur vérifiées) ; rez-de-chaussée procéduraux prototypés (§9a) |
 | 5 | Couche rue | Routes, marquages et trottoirs posés correctement, lampadaires MegaLights, arbres tropicaux |
-| 6 | Eau | Baie et rivière réfléchissantes |
+| 5b | Clipping | Chaussées et couronnes d'arbres découpées sous la couche rue, streamées par cellule, sans trou visible, touche `C` pour comparer (§4f) |
+| 6 | Eau | Baie et rivière réfléchissantes, eau des tuiles découpée |
 | 7 | Voitures | Trafic à gauche sur le réseau OSM, phares la nuit |
 | 8 | Bus + MRT | Bus sur de vraies lignes, rames sur les viaducs |
 | 9 | Piétons | Foule légère dans le CBD, Orchard et Chinatown, dans le budget de VRAM |
 | 10 | HUD + perf | Minimap, quartiers, pause, crédits, DLSS, objectifs du §4e tenus |
+
+### 9a. Compléments (après le jalon 4)
+Aucune alternative gratuite ne fait mieux que les tuiles Google sur Singapour (OneMap 3D de la SLA n'est pas téléchargeable, HDB 3D n'est qu'en LOD1, la photogrammétrie commerciale est payante). Les compléments visent donc le point faible de Google, le ras du sol :
+- **Arbres** : l'extrait complet de TreesSG publié dans les releases GitHub `cheeaun/exploretrees-sg` (position et espèce). Vérifier sa licence et sa date avant import. Il remplace le repli OSM du §5 s'il est exploitable. Les arbres remarquables (Heritage Trees, data.gov.sg) servent de complément.
+- **Rez-de-chaussée procéduraux** : devantures, galeries couvertes (*five-foot ways*) et arcades générées par PCG sur les emprises de bâtiments OSM (et HDB 3D pour les immeubles HLM). Rien n'est dérivé des tuiles (§2). Gros chantier : prototype sur Chinatown avant de généraliser.
+- **Bus et MRT** : aucun modèle singapourien gratuit trouvé, le modèle maison du §4d reste la règle.
 
 **Test visuel** : 4 points de vue capturés avec F2 (MBS à 18:15, Orchard Road au sol à 12:00, Supertrees à 22:00, île vue de Bukit Timah à 7:00), comparés à Google Earth.
 
 ## 10. Risques
 
 - **Tuiles et Lumen** : les tuiles sont non éclairées par défaut ; en mode éclairé, artefacts en grille et soucis connus avec Lumen. Repli : tuiles non éclairées avec notre propre matériau.
-- **Superposition rue / tuiles** : décalages OSM, routes qui flottent ou s'enterrent, viaducs complexes. Les objets figés dans les tuiles (arbres en bouillie, voitures garées) restent visibles sous la couche rue.
+- **Superposition rue / tuiles** : décalages OSM, routes qui flottent ou s'enterrent, viaducs complexes. Les objets figés dans les tuiles (arbres en bouillie, voitures garées) sont retirés par le clipping (§4f).
+- **Clipping** : trous visibles si une zone est découpée avant que son remplaçant soit chargé, bords nets entre tuile et couche rue, coût des polygones nombreux (fusion par cellule). Les conditions Google ne l'interdisent pas explicitement, mais ne l'autorisent pas non plus : c'est un choix assumé de l'utilisateur pour un usage perso.
 - **Bêta et expérimental** : MegaLights, Nanite Foliage et takram (web) ne sont pas finalisés.
 - **8 Go de VRAM** : tuiles, Nanite, foule et Lumen ensemble, c'est serré (voir l'ordre de sacrifice au §4e).
 - **Modèles** : pas de bus à impériale SBS ni de rame MRT gratuits garantis, il faudra des modèles maison simples. Les véhicules City Sample sont américains : volant à gauche, alors que Singapour roule à gauche avec le volant à droite.

@@ -1,0 +1,552 @@
+#include "SingaporeFlightPawn.h"
+#include "SingaporeRTX.h"
+#include "SingaporeViewpoints.h"
+
+#include "Camera/CameraComponent.h"
+#include "Cesium3DTileset.h"
+#include "CesiumGeoreference.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Paths.h"
+#include "PipelineStateCache.h"
+#include "ShaderCompiler.h"
+#include "CesiumSunSky.h"
+#include "Components/SphereComponent.h"
+#include "EngineUtils.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "Engine/Engine.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "InputModifiers.h"
+#include "UnrealClient.h"
+
+namespace
+{
+	constexpr double CmPerMeter = 100.0;
+	constexpr double SphereRadiusCm = 100.0;
+	constexpr double SingaporeTimeZone = 8.0;
+
+	UInputAction* MakeAction(UObject* Outer, const TCHAR* Name, EInputActionValueType Type)
+	{
+		UInputAction* Action = NewObject<UInputAction>(Outer, Name);
+		Action->ValueType = Type;
+		return Action;
+	}
+
+	void MapKey(UInputMappingContext* Context, UInputAction* Action, const FKey& Key, bool bNegate = false)
+	{
+		FEnhancedActionKeyMapping& Mapping = Context->MapKey(Action, Key);
+		if (bNegate)
+		{
+			Mapping.Modifiers.Add(NewObject<UInputModifierNegate>(Context));
+		}
+	}
+
+	FString FormatTime(double Hours)
+	{
+		const int32 TotalMinutes = FMath::RoundToInt(Hours * 60.0) % (24 * 60);
+		return FString::Printf(TEXT("%02d:%02d SGT"), TotalMinutes / 60, TotalMinutes % 60);
+	}
+}
+
+ASingaporeFlightPawn::ASingaporeFlightPawn()
+{
+	PrimaryActorTick.bCanEverTick = true;
+
+	Collision = CreateDefaultSubobject<USphereComponent>(TEXT("Collision"));
+	Collision->InitSphereRadius(SphereRadiusCm);
+	Collision->SetCollisionProfileName(UCollisionProfile::Pawn_ProfileName);
+	Collision->SetSimulatePhysics(false);
+	RootComponent = Collision;
+
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(Collision);
+	Camera->bUsePawnControlRotation = true;
+	Camera->SetFieldOfView(80.0f);
+
+	AutoPossessPlayer = EAutoReceiveInput::Disabled;
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationRoll = false;
+}
+
+void ASingaporeFlightPawn::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (ACesiumSunSky* Sun = GetSunSky())
+	{
+		const FDateTime Today = FDateTime::Now();
+		Sun->TimeZone = SingaporeTimeZone;
+		Sun->UseDaylightSavingTime = false;
+		Sun->Day = Today.GetDay();
+		Sun->Month = Today.GetMonth();
+		Sun->Year = Today.GetYear();
+	}
+	SetLocalTime(SpawnTimeHours);
+	ApplyViewpoint(SingaporeViewpoints::Spawn);
+	InitAutoShot();
+}
+
+// ---------------------------------------------------------------------------
+// Capture automatique
+// ---------------------------------------------------------------------------
+
+void ASingaporeFlightPawn::InitAutoShot()
+{
+	const TCHAR* CommandLine = FCommandLine::Get();
+	bAutoShot = FParse::Param(CommandLine, TEXT("AutoShot"));
+	if (!bAutoShot)
+	{
+		return;
+	}
+
+	int32 View = 0;
+	FParse::Value(CommandLine, TEXT("ShotView="), View);
+	if (View >= 1 && View <= 9)
+	{
+		TeleportToViewpoint(View - 1);
+	}
+
+	float Hour = static_cast<float>(SpawnTimeHours);
+	if (FParse::Value(CommandLine, TEXT("ShotHour="), Hour))
+	{
+		SetLocalTime(Hour);
+	}
+
+	float MaxWait = static_cast<float>(AutoShotMaxWait);
+	if (FParse::Value(CommandLine, TEXT("ShotMaxWait="), MaxWait))
+	{
+		AutoShotMaxWait = MaxWait;
+	}
+	FParse::Value(CommandLine, TEXT("ShotFile="), AutoShotFile);
+
+	// Commandes console de diagnostic, séparées par des « ; » (ex. -ShotExec="ShowFlag.Lighting 0").
+	// Exécutées au premier tick : en BeginPlay, le pawn n'est pas encore possédé.
+	FString Exec;
+	if (FParse::Value(CommandLine, TEXT("ShotExec="), Exec, false))
+	{
+		Exec.TrimQuotes().ParseIntoArray(AutoShotCommands, TEXT(";"));
+	}
+
+	UE_LOG(LogSingapore, Display, TEXT("AutoShot : vue %d, %s, fichier %s"), View, *FormatTime(LocalTimeHours), *AutoShotFile);
+}
+
+void ASingaporeFlightPawn::TickAutoShot(float DeltaSeconds)
+{
+	AutoShotElapsed += DeltaSeconds;
+
+	if (AutoShotCommands.Num() > 0)
+	{
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			for (const FString& Command : AutoShotCommands)
+			{
+				PC->ConsoleCommand(Command.TrimStartAndEnd());
+				UE_LOG(LogSingapore, Display, TEXT("AutoShot : commande « %s »"), *Command);
+			}
+			AutoShotCommands.Reset();
+		}
+	}
+
+	if (bAutoShotTaken)
+	{
+		if (AutoShotElapsed >= AutoShotQuitAt)
+		{
+			bAutoShot = false;
+			if (APlayerController* PC = Cast<APlayerController>(GetController()))
+			{
+				PC->ConsoleCommand(TEXT("quit"));
+			}
+		}
+		return;
+	}
+
+	float Progress = 100.0f;
+	int32 Tilesets = 0;
+	for (TActorIterator<ACesium3DTileset> It(GetWorld()); It; ++It)
+	{
+		Progress = FMath::Min(Progress, It->GetLoadProgress());
+		++Tilesets;
+	}
+	// Shaders encore en compilation ou PSO en préchargement : l'image serait incomplète.
+	int32 PendingShaders = static_cast<int32>(PipelineStateCache::NumActivePrecacheRequests());
+	if (GShaderCompilingManager)
+	{
+		PendingShaders += GShaderCompilingManager->GetNumRemainingJobs();
+	}
+
+	const bool bSettled = Tilesets > 0 && Progress >= 99.9f && PendingShaders == 0;
+	AutoShotStable = bSettled ? AutoShotStable + DeltaSeconds : 0.0;
+
+	const bool bReady = AutoShotStable >= 10.0 && AutoShotElapsed >= 20.0;
+	if (bReady || AutoShotElapsed >= AutoShotMaxWait)
+	{
+		const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), AutoShotFile + TEXT(".png"));
+		FScreenshotRequest::RequestScreenshot(Path, true, false);
+		UE_LOG(LogSingapore, Display, TEXT("AutoShot : capture %s (tuiles %.0f %%, shaders en attente %d, %.0f s%s)"),
+			*Path, Progress, PendingShaders, AutoShotElapsed, bReady ? TEXT("") : TEXT(", délai max atteint"));
+		bAutoShotTaken = true;
+		AutoShotQuitAt = AutoShotElapsed + 5.0;
+
+		// Diagnostic : où est réellement la caméra, et que fait le soleil.
+		const FVector Loc = GetActorLocation();
+		if (const ACesiumGeoreference* Georeference = GetGeoreference())
+		{
+			const FVector Llh = Georeference->TransformUnrealPositionToLongitudeLatitudeHeight(Loc);
+			UE_LOG(LogSingapore, Display, TEXT("AutoShot : pawn lon %.5f lat %.5f h %.1f m (Unreal %s)"),
+				Llh.X, Llh.Y, Llh.Z, *Loc.ToString());
+		}
+		if (const APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			FVector CamLoc;
+			FRotator CamRot;
+			PC->GetPlayerViewPoint(CamLoc, CamRot);
+			UE_LOG(LogSingapore, Display, TEXT("AutoShot : cible de vue %s, caméra %s, rotation %s"),
+				*GetNameSafe(PC->GetViewTarget()), *CamLoc.ToString(), *CamRot.ToString());
+		}
+		else
+		{
+			UE_LOG(LogSingapore, Warning, TEXT("AutoShot : le pawn n'est pas possédé par un PlayerController"));
+		}
+		if (const ACesiumSunSky* Sun = GetSunSky())
+		{
+			UE_LOG(LogSingapore, Display, TEXT("AutoShot : soleil %s, intensité %.2f, heure %.2f, date %02d/%02d/%d, TZ %.1f"),
+				*Sun->DirectionalLight->GetComponentRotation().ToString(), Sun->DirectionalLight->Intensity,
+				Sun->SolarTime, Sun->Day, Sun->Month, Sun->Year, Sun->TimeZone);
+		}
+		else
+		{
+			UE_LOG(LogSingapore, Warning, TEXT("AutoShot : aucun CesiumSunSky dans le niveau"));
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Entrées (Enhanced Input créé en code : pas d'asset à maintenir)
+// ---------------------------------------------------------------------------
+
+void ASingaporeFlightPawn::CreateInputObjects()
+{
+	if (Mapping)
+	{
+		return;
+	}
+
+	Mapping = NewObject<UInputMappingContext>(this, TEXT("IMC_SingaporeFlight"));
+
+	MoveForwardAction = MakeAction(this, TEXT("IA_MoveForward"), EInputActionValueType::Axis1D);
+	MoveRightAction = MakeAction(this, TEXT("IA_MoveRight"), EInputActionValueType::Axis1D);
+	MoveUpAction = MakeAction(this, TEXT("IA_MoveUp"), EInputActionValueType::Axis1D);
+	LookAction = MakeAction(this, TEXT("IA_Look"), EInputActionValueType::Axis2D);
+	SprintAction = MakeAction(this, TEXT("IA_Sprint"), EInputActionValueType::Boolean);
+	SpeedAction = MakeAction(this, TEXT("IA_Speed"), EInputActionValueType::Axis1D);
+	TimeAction = MakeAction(this, TEXT("IA_Time"), EInputActionValueType::Axis1D);
+	ScreenshotAction = MakeAction(this, TEXT("IA_Screenshot"), EInputActionValueType::Boolean);
+
+	// AZERTY (ZQSD) et QWERTY (WASD) en même temps : les touches en double
+	// tombent sur des positions inutilisées de l'autre disposition.
+	MapKey(Mapping, MoveForwardAction, EKeys::W);
+	MapKey(Mapping, MoveForwardAction, EKeys::Z);
+	MapKey(Mapping, MoveForwardAction, EKeys::S, true);
+	MapKey(Mapping, MoveRightAction, EKeys::D);
+	MapKey(Mapping, MoveRightAction, EKeys::A, true);
+	MapKey(Mapping, MoveRightAction, EKeys::Q, true);
+	MapKey(Mapping, MoveUpAction, EKeys::SpaceBar);
+	MapKey(Mapping, MoveUpAction, EKeys::LeftShift, true);
+	MapKey(Mapping, LookAction, EKeys::Mouse2D);
+	MapKey(Mapping, SprintAction, EKeys::LeftControl);
+	MapKey(Mapping, SpeedAction, EKeys::MouseWheelAxis);
+	MapKey(Mapping, TimeAction, EKeys::RightBracket);
+	MapKey(Mapping, TimeAction, EKeys::LeftBracket, true);
+	MapKey(Mapping, TimeAction, EKeys::Add);            // pavé numérique +, plus pratique en AZERTY
+	MapKey(Mapping, TimeAction, EKeys::Subtract, true); // pavé numérique -
+	MapKey(Mapping, ScreenshotAction, EKeys::F2);
+
+	const FKey DigitKeys[9] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five,
+		EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
+	const FKey NumpadKeys[9] = {EKeys::NumPadOne, EKeys::NumPadTwo, EKeys::NumPadThree, EKeys::NumPadFour,
+		EKeys::NumPadFive, EKeys::NumPadSix, EKeys::NumPadSeven, EKeys::NumPadEight, EKeys::NumPadNine};
+	for (int32 i = 0; i < 9; ++i)
+	{
+		UInputAction* Action = MakeAction(this, *FString::Printf(TEXT("IA_Teleport%d"), i + 1),
+			EInputActionValueType::Boolean);
+		MapKey(Mapping, Action, DigitKeys[i]);
+		MapKey(Mapping, Action, NumpadKeys[i]);
+		TeleportActions.Add(Action);
+	}
+}
+
+void ASingaporeFlightPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+	CreateInputObjects();
+
+	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
+				ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+		{
+			Subsystem->AddMappingContext(Mapping, 0);
+		}
+	}
+
+	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	if (!Input)
+	{
+		UE_LOG(LogSingapore, Error, TEXT("Enhanced Input absent : vérifie Config/DefaultInput.ini"));
+		return;
+	}
+
+	Input->BindAction(MoveForwardAction, ETriggerEvent::Triggered, this, &ThisClass::OnMoveForward);
+	Input->BindAction(MoveRightAction, ETriggerEvent::Triggered, this, &ThisClass::OnMoveRight);
+	Input->BindAction(MoveUpAction, ETriggerEvent::Triggered, this, &ThisClass::OnMoveUp);
+	Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &ThisClass::OnLook);
+	Input->BindAction(SprintAction, ETriggerEvent::Triggered, this, &ThisClass::OnSprint);
+	Input->BindAction(SpeedAction, ETriggerEvent::Triggered, this, &ThisClass::OnSpeed);
+	Input->BindAction(TimeAction, ETriggerEvent::Started, this, &ThisClass::OnTime);
+	Input->BindAction(ScreenshotAction, ETriggerEvent::Started, this, &ThisClass::OnScreenshot);
+	for (UInputAction* Action : TeleportActions)
+	{
+		Input->BindAction(Action, ETriggerEvent::Started, this, &ThisClass::OnTeleport);
+	}
+}
+
+void ASingaporeFlightPawn::OnMoveForward(const FInputActionValue& Value) { ForwardInput += Value.Get<float>(); }
+void ASingaporeFlightPawn::OnMoveRight(const FInputActionValue& Value) { RightInput += Value.Get<float>(); }
+void ASingaporeFlightPawn::OnMoveUp(const FInputActionValue& Value) { UpInput += Value.Get<float>(); }
+void ASingaporeFlightPawn::OnSprint(const FInputActionValue& Value) { bSprint = Value.Get<bool>(); }
+
+void ASingaporeFlightPawn::OnLook(const FInputActionValue& Value)
+{
+	const FVector2D Delta = Value.Get<FVector2D>();
+	Yaw = FMath::Fmod(Yaw + Delta.X * LookSensitivity, 360.0);
+	Pitch = FMath::Clamp(Pitch + Delta.Y * LookSensitivity, -89.0, 89.0);
+}
+
+void ASingaporeFlightPawn::OnSpeed(const FInputActionValue& Value)
+{
+	const float Notches = Value.Get<float>();
+	if (FMath::IsNearlyZero(Notches))
+	{
+		return;
+	}
+	SpeedMps = FMath::Clamp(SpeedMps * FMath::Pow(SpeedStep, (double)FMath::Sign(Notches)), MinSpeedMps, MaxSpeedMps);
+	ShowMessage(FString::Printf(TEXT("Vitesse : %.0f m/s"), SpeedMps));
+}
+
+void ASingaporeFlightPawn::OnTime(const FInputActionValue& Value)
+{
+	const float Direction = Value.Get<float>();
+	if (!FMath::IsNearlyZero(Direction))
+	{
+		SetLocalTime(LocalTimeHours + FMath::Sign(Direction) * TimeStepHours);
+		ShowMessage(FormatTime(LocalTimeHours), FColor::Yellow);
+	}
+}
+
+void ASingaporeFlightPawn::OnScreenshot(const FInputActionValue&)
+{
+	FScreenshotRequest::RequestScreenshot(true);
+	ShowMessage(TEXT("Capture enregistrée dans Saved/Screenshots"));
+}
+
+void ASingaporeFlightPawn::OnTeleport(const FInputActionInstance& Instance)
+{
+	const int32 Index = TeleportActions.IndexOfByKey(Instance.GetSourceAction());
+	if (Index != INDEX_NONE)
+	{
+		TeleportToViewpoint(Index);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Géoréférence, heure, téléportations
+// ---------------------------------------------------------------------------
+
+ACesiumGeoreference* ASingaporeFlightPawn::GetGeoreference() const
+{
+	return ACesiumGeoreference::GetDefaultGeoreference(this);
+}
+
+ACesiumSunSky* ASingaporeFlightPawn::GetSunSky() const
+{
+	for (TActorIterator<ACesiumSunSky> It(GetWorld()); It; ++It)
+	{
+		return *It;
+	}
+	return nullptr;
+}
+
+FQuat ASingaporeFlightPawn::LocalFrame() const
+{
+	const ACesiumGeoreference* Georeference = GetGeoreference();
+	if (!Georeference)
+	{
+		return FQuat::Identity;
+	}
+	FMatrix EastSouthUp = Georeference->ComputeEastSouthUpToUnrealTransformation(GetActorLocation());
+	EastSouthUp.RemoveScaling();
+	EastSouthUp.SetOrigin(FVector::ZeroVector);
+	return FQuat(EastSouthUp);
+}
+
+void ASingaporeFlightPawn::SetLocalTime(double Hours)
+{
+	LocalTimeHours = FMath::Fmod(FMath::Fmod(Hours, 24.0) + 24.0, 24.0);
+	if (ACesiumSunSky* Sun = GetSunSky())
+	{
+		Sun->SolarTime = LocalTimeHours;
+		Sun->UpdateSun();
+	}
+}
+
+void ASingaporeFlightPawn::TeleportToViewpoint(int32 Index)
+{
+	if (Index >= 0 && Index < UE_ARRAY_COUNT(SingaporeViewpoints::Teleports))
+	{
+		ApplyViewpoint(SingaporeViewpoints::Teleports[Index]);
+	}
+}
+
+void ASingaporeFlightPawn::ApplyViewpoint(const FSingaporeViewpoint& Viewpoint)
+{
+	const ACesiumGeoreference* Georeference = GetGeoreference();
+	if (!Georeference)
+	{
+		UE_LOG(LogSingapore, Warning, TEXT("Pas de CesiumGeoreference dans le niveau"));
+		return;
+	}
+
+	const FVector Target = Georeference->TransformLongitudeLatitudeHeightPositionToUnreal(
+		FVector(Viewpoint.Longitude, Viewpoint.Latitude, Viewpoint.Height));
+	SetActorLocation(Target, false, nullptr, ETeleportType::TeleportPhysics);
+
+	// Lacet 0 = est (+X), cap 0 = nord (-Y en est-sud-haut) : lacet = cap - 90.
+	Yaw = Viewpoint.HeadingDeg - 90.0;
+	Pitch = Viewpoint.PitchDeg;
+	Velocity = FVector::ZeroVector;
+	ShowMessage(Viewpoint.Name, FColor::Cyan);
+}
+
+// ---------------------------------------------------------------------------
+// Vol et collisions
+// ---------------------------------------------------------------------------
+
+void ASingaporeFlightPawn::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const FQuat Frame = LocalFrame();
+	const FVector Up = Frame.GetUpVector();
+	const FVector Forward = Frame.RotateVector(FRotator(0.0, Yaw, 0.0).Vector());
+	const FVector Right = Frame.RotateVector(FRotator(0.0, Yaw + 90.0, 0.0).Vector());
+
+	if (AController* PC = GetController())
+	{
+		PC->SetControlRotation((Frame * FRotator(Pitch, Yaw, 0.0).Quaternion()).Rotator());
+	}
+
+	FVector Wish = Forward * FMath::Clamp(ForwardInput, -1.0, 1.0)
+		+ Right * FMath::Clamp(RightInput, -1.0, 1.0)
+		+ Up * FMath::Clamp(UpInput, -1.0, 1.0);
+	Wish = Wish.GetClampedToMaxSize(1.0);
+
+	const double Speed = SpeedMps * (bSprint ? SprintMultiplier : 1.0) * CmPerMeter;
+	const FVector TargetVelocity = Wish * Speed;
+	const double Alpha = 1.0 - FMath::Exp(-Responsiveness * DeltaSeconds);
+	Velocity = FMath::Lerp(Velocity, TargetVelocity, Alpha);
+	if (Wish.IsNearlyZero() && Velocity.SizeSquared() < 1.0)
+	{
+		Velocity = FVector::ZeroVector;
+	}
+
+	const bool bGroundOnly = Velocity.Size() > GroundOnlyAboveMps * CmPerMeter;
+	if (!Velocity.IsNearlyZero())
+	{
+		MoveWithCollisions(Velocity * DeltaSeconds, bGroundOnly);
+	}
+	if (!bGroundOnly)
+	{
+		PushOutIfStuck();
+	}
+
+	ForwardInput = RightInput = UpInput = 0.0;
+	bSprint = false;
+
+	if (bAutoShot)
+	{
+		TickAutoShot(DeltaSeconds);
+	}
+}
+
+void ASingaporeFlightPawn::MoveWithCollisions(const FVector& Delta, bool bGroundOnly)
+{
+	if (bGroundOnly)
+	{
+		// Grande vitesse : on traverse les murs, seules les surfaces tournées vers le haut arrêtent.
+		const FVector Start = GetActorLocation();
+		const FVector End = Start + Delta;
+		const FVector Up = LocalFrame().GetUpVector();
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(SingaporeGround), true, this);
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)
+			&& FVector::DotProduct(Hit.ImpactNormal, Up) > 0.6)
+		{
+			SetActorLocation(Hit.ImpactPoint + Up * (SphereRadiusCm * 2.0), false);
+			Velocity = FVector::VectorPlaneProject(Velocity, Up);
+			return;
+		}
+		SetActorLocation(End, false);
+		return;
+	}
+
+	FHitResult Hit;
+	AddActorWorldOffset(Delta, true, &Hit);
+	if (Hit.bStartPenetrating)
+	{
+		return; // PushOutIfStuck s'en charge
+	}
+	if (!Hit.IsValidBlockingHit())
+	{
+		return;
+	}
+
+	// Glissement le long de la surface, puis d'une seconde surface (coins).
+	const FVector Normal = Hit.Normal;
+	Velocity = FVector::VectorPlaneProject(Velocity, Normal);
+	const FVector Slide = FVector::VectorPlaneProject(Delta * (1.0 - Hit.Time), Normal);
+
+	FHitResult SecondHit;
+	AddActorWorldOffset(Slide, true, &SecondHit);
+	if (SecondHit.IsValidBlockingHit() && !SecondHit.bStartPenetrating)
+	{
+		Velocity = FVector::VectorPlaneProject(Velocity, SecondHit.Normal);
+		const FVector Crease = FVector::CrossProduct(Normal, SecondHit.Normal).GetSafeNormal();
+		const FVector Remaining = Slide * (1.0 - SecondHit.Time);
+		AddActorWorldOffset(Crease * FVector::DotProduct(Remaining, Crease), true);
+	}
+}
+
+void ASingaporeFlightPawn::PushOutIfStuck()
+{
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SingaporeStuck), false, this);
+	const FCollisionShape Shape = FCollisionShape::MakeSphere(static_cast<float>(SphereRadiusCm * 0.9));
+	if (GetWorld()->OverlapBlockingTestByChannel(GetActorLocation(), FQuat::Identity,
+			Collision->GetCollisionObjectType(), Shape, Params, Collision->GetCollisionResponseToChannels()))
+	{
+		// Coincé (tuile chargée autour de nous, par exemple) : on remonte.
+		AddActorWorldOffset(LocalFrame().GetUpVector() * SphereRadiusCm, false);
+	}
+}
+
+void ASingaporeFlightPawn::ShowMessage(const FString& Text, FColor Color) const
+{
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(reinterpret_cast<uint64>(this), 2.0f, Color, Text);
+	}
+}
