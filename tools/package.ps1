@@ -36,6 +36,17 @@ if (Test-Path (Join-Path $data "manifest.json")) {
     Get-ChildItem $data | Where-Object { $_.Name -ne "raw" } | ForEach-Object { Copy-Item $_.FullName $dest -Recurse -Force }
 } else { Write-Warning "data\manifest.json absent : la build n'aura ni couche rue ni trafic (lancer data-pipeline)." }
 
+# Version en cours d'utilisation (jeu lancé) : on ne touche pas à ses fichiers, la nouvelle
+# version attend à côté et remplacera l'ancienne au prochain empaquetage, jeu fermé.
+$running = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($final, [StringComparison]::OrdinalIgnoreCase) }
+if ($running) {
+    $next = "$final-next"
+    if (Test-Path $next) { Remove-Item -Recurse -Force $next }
+    Move-Item $built.FullName $next
+    Remove-Item -Recurse -Force $staging
+    Write-Warning "Le jeu tourne depuis $final : nouvelle version posée dans $next\SingaporeRTX.exe"
+    return
+}
 if (Test-Path $final) { Remove-Item -Recurse -Force $final }
 Move-Item $built.FullName $final
 Remove-Item -Recurse -Force $staging
