@@ -85,6 +85,10 @@ Piste :
 
 ---
 
+- Prototype des rez-de-chaussée de Chinatown (jalon 4b), désactivé par défaut et activable avec `-Shopfronts`. Deux défauts vus sur Pagoda Street :
+  1. Certaines travées flottent à hauteur des toits : le sol tracé est faux sous la verrière du marché. Il faudrait tracer le sol au pied de la façade, avec plusieurs échantillons.
+  2. La nuit, les vitrines ne s'allument pas : le paramètre `Night` de M_SG_Shopfront est à vérifier.
+
 ## Avancement de la passe d'optimisation (14/12/2026)
 
 Mesures dans l'éditeur, scène de Boat Quay à 14 h. `shot.ps1 -Turn 180` fait un demi-tour : 1 s pour tourner, 1 s tête tournée, 1 s pour revenir. `tools/turncheck.py` compare ensuite l'image d'avant et celle d'après.

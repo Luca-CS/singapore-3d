@@ -268,6 +268,13 @@ void ASingaporeStreetLayer::Tick(float DeltaSeconds)
 void ASingaporeStreetLayer::UpdateShopfronts()
 {
 	bShopsPending = false;
+	// Prototype désactivé par défaut (-Shopfronts pour l'activer) : hauteurs fausses sous les
+	// verrières et vitrines non éclairées la nuit, voir docs/BUGS.md (E).
+	static const bool bEnabled = FParse::Param(FCommandLine::Get(), TEXT("Shopfronts"));
+	if (!bEnabled)
+	{
+		return;
+	}
 	const ACesiumGeoreference* Geo = Georeference();
 	if (!WorldData.IsValid() || WorldData->Buildings.Num() == 0 || !FSingaporeAssets::Get().ShopBox || !Geo)
 	{
