@@ -1045,6 +1045,51 @@ void ASingaporeStreetLayer::BuildRoads(const FSingaporeCell& Cell, FBuiltCell& B
 // Arbres, mobilier
 // ---------------------------------------------------------------------------
 
+bool ASingaporeStreetLayer::IsUnderBuilding(const FVector2D& LonLat)
+{
+	if (!WorldData.IsValid())
+	{
+		return false;
+	}
+	constexpr double GridM = 50.0;
+	if (!bBuildingGridReady)
+	{
+		bBuildingGridReady = true;
+		for (int32 i = 0; i < WorldData->Buildings.Num(); ++i)
+		{
+			FBox2D Box(ForceInit);
+			for (const FVector2D& P : WorldData->Buildings[i].Points) Box += SingaporeData::ToLocal(P);
+			for (int32 x = FMath::FloorToInt(Box.Min.X / GridM); x <= FMath::FloorToInt(Box.Max.X / GridM); ++x)
+				for (int32 y = FMath::FloorToInt(Box.Min.Y / GridM); y <= FMath::FloorToInt(Box.Max.Y / GridM); ++y)
+					BuildingGrid.FindOrAdd(FIntPoint(x, y)).Add(i);
+		}
+	}
+	const FVector2D L = SingaporeData::ToLocal(LonLat);
+	const TArray<int32>* Candidates = BuildingGrid.Find(FIntPoint(FMath::FloorToInt(L.X / GridM), FMath::FloorToInt(L.Y / GridM)));
+	if (!Candidates)
+	{
+		return false;
+	}
+	for (const int32 i : *Candidates)
+	{
+		const TArray<FVector2D>& Pts = WorldData->Buildings[i].Points;
+		bool bInside = false;
+		for (int32 a = 0, b = Pts.Num() - 1; a < Pts.Num(); b = a++)
+		{
+			const FVector2D A = SingaporeData::ToLocal(Pts[a]), B = SingaporeData::ToLocal(Pts[b]);
+			if ((A.Y > L.Y) != (B.Y > L.Y) && L.X < (B.X - A.X) * (L.Y - A.Y) / (B.Y - A.Y) + A.X)
+			{
+				bInside = !bInside;
+			}
+		}
+		if (bInside)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void ASingaporeStreetLayer::BuildTrees(const FSingaporeCell& Cell, FBuiltCell& Built)
 {
 	FSingaporeAssets& Assets = FSingaporeAssets::Get();
@@ -1062,6 +1107,12 @@ void ASingaporeStreetLayer::BuildTrees(const FSingaporeCell& Cell, FBuiltCell& B
 
 	for (const FSingaporeTree& Tree : Cell.Trees)
 	{
+		// Sous un toit d'après les emprises OSM (atrium, galerie, auvent) : pas de remplacement. Sa
+		// découpe trouerait le toit (Marina Bay Sands : arbre de pluie de 15 m sous le centre commercial).
+		if (IsUnderBuilding(Tree.LonLat))
+		{
+			continue;
+		}
 		double Ground = 0.0;
 		if (!TraceGroundHeight(Tree.LonLat, false, Ground))
 		{
@@ -1092,12 +1143,15 @@ void ASingaporeStreetLayer::BuildTrees(const FSingaporeCell& Cell, FBuiltCell& B
 		// Remplacement des arbres Google : la découpe couvre toute la couronne (×1,1, au moins
 		// 2,5 m), pour qu'aucun reste de l'arbre photographié ne traverse le nôtre.
 		const double ClipR = FMath::Max(Tree.CrownRadiusM * 1.1, 2.5);
-		const double MaxTop = Ground + Tree.HeightM * 1.6 + 5.0;
+		// Ciel ouvert : rien au-dessus de la couronne (1,3 × hauteur + 4 m), sur 9 sondes. À 1,6 × + 5 m,
+		// un arbre sous le toit bas du centre commercial de Marina Bay Sands passait, et sa découpe
+		// trouait le toit (trou noir vu d'en haut).
+		const double MaxTop = Ground + Tree.HeightM * 1.3 + 4.0;
 		const FVector2D C = SingaporeData::ToLocal(Tree.LonLat);
 		bool bOpenSky = true;
-		for (int32 q = 0; q < 5 && bOpenSky; ++q)
+		for (int32 q = 0; q < 9 && bOpenSky; ++q)
 		{
-			const FVector2D Offset = q == 0 ? FVector2D::ZeroVector : FVector2D(FMath::Cos(q * HALF_PI), FMath::Sin(q * HALF_PI)) * ClipR;
+			const FVector2D Offset = q == 0 ? FVector2D::ZeroVector : FVector2D(FMath::Cos(q * PI / 4.0), FMath::Sin(q * PI / 4.0)) * ClipR;
 			double Top = 0.0;
 			if (TraceGroundHeight(SingaporeData::ToLonLat(C + Offset), true, Top) && Top > MaxTop)
 			{
@@ -1379,6 +1433,35 @@ bool ASingaporeStreetLayer::BuildWater(int32 Index)
 	}
 	Samples.Sort();
 	const double Surface = Samples[Samples.Num() / 2] + 0.05;
+
+	// Eau perchée (bassin sur un toit, Rain Oculus de Marina Bay Sands à 39 m) : on garde celle de
+	// la tuile. Notre plan d'eau plat remplaçait la vasque de verre par un disque noir vu d'en haut.
+	// Comparaison au sol le plus bas tracé à 15 m autour du plan d'eau (petits plans d'eau seulement).
+	{
+		FBox2D Box(ForceInit);
+		for (const FVector2D& V : W.Vertices) Box += SingaporeData::ToLocal(V);
+		const double Radius = Box.GetExtent().Size();
+		if (Radius < 150.0)
+		{
+			double Lowest = TNumericLimits<double>::Max();
+			for (int32 q = 0; q < 8; ++q)
+			{
+				const FVector2D P = Box.GetCenter() + FVector2D(FMath::Cos(q * PI / 4.0), FMath::Sin(q * PI / 4.0)) * (Radius + 15.0);
+				double H;
+				if (TraceGroundHeight(SingaporeData::ToLonLat(P), false, H)) Lowest = FMath::Min(Lowest, H);
+			}
+			// Seuil absolu en plus : les sondes tombent parfois dans la baie (sol à 1 m) et les étangs
+			// au sol de Gardens by the Bay (15 m) passaient pour perchés. Rues et quais du centre :
+			// 10 à 20 m de hauteur ellipsoïdale.
+			if (Lowest < TNumericLimits<double>::Max() && Surface > Lowest + 8.0 && Surface > 30.0)
+			{
+				BuiltWater.Add(Index).Index = Index; // traité : ni plan, ni découpe, ni nouvel essai
+				UE_LOG(LogSingapore, Display, TEXT("Eau : %s (%s) perchée à %.1f m (sol %.1f m) : celle des tuiles est gardée"),
+					*W.Name, *W.Kind, Surface, Lowest);
+				return true;
+			}
+		}
+	}
 
 	FSingaporeMeshData Mesh;
 	FMatrix Frame = Geo->ComputeEastSouthUpToUnrealTransformation(ToUnreal(W.Vertices[0], Surface));

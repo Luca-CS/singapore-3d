@@ -51,6 +51,9 @@ public:
 	/** 0 en plein jour, 1 la nuit (soleil 6° sous l'horizon). */
 	double GetNightFactor() const { return NightFactor; }
 	bool IsClippingEnabled() const { return bStreetClipping; }
+	/** Brume : 0 = celle du niveau, 1 = légère, 2 = marquée (menu Échap, -Haze=). */
+	int32 GetHaze() const { return Haze; }
+	void SetHaze(int32 Level);
 
 	/** Touche C : couper ou remettre le clipping (SPEC §4f). Renvoie le nouvel état. */
 	bool ToggleClipping();
@@ -116,6 +119,9 @@ private:
 	double SunAltitudeDeg = 0.0;
 	FLinearColor DayFogColor = FLinearColor::Black;
 	bool bFogCaptured = false;
+	int32 Haze = 0;
+	float DayFogDensity = 0.02f;
+	float DayFogStart = 0.f;
 	TArray<bool> MonumentPlaced;
 	TArray<float> MonumentBaseCandelas;
 	double MonumentRetryTimer = 0.0;

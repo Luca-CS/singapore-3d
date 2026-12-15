@@ -21,7 +21,7 @@ namespace
 	const FLinearColor Dim(0.7f, 0.72f, 0.75f);
 	const FLinearColor Accent(1.0f, 0.78f, 0.3f);
 
-	enum EMenuItem { ItemResume, ItemTime, ItemTimeLapse, ItemTraffic, ItemClipping, ItemMinimap, ItemQuit, ItemCount };
+	enum EMenuItem { ItemResume, ItemTime, ItemTimeLapse, ItemTraffic, ItemClipping, ItemHaze, ItemMinimap, ItemQuit, ItemCount };
 
 	FString FormatHours(double Hours)
 	{
@@ -237,6 +237,12 @@ void ASingaporeHUD::DrawMenu()
 		case ItemTimeLapse: Label = FString::Printf(TEXT("Défilement du temps   ‹ %s ›"), Pawn && Pawn->IsTimeLapse() ? TEXT("oui") : TEXT("non")); break;
 		case ItemTraffic: Label = FString::Printf(TEXT("Densité du trafic   ‹ %d %% ›"), Traffic ? FMath::RoundToInt(Traffic->GetDensity() * 100.f) : 0); break;
 		case ItemClipping: Label = FString::Printf(TEXT("Clipping des tuiles   ‹ %s ›"), Env && Env->IsClippingEnabled() ? TEXT("oui") : TEXT("non")); break;
+		case ItemHaze:
+		{
+			static const TCHAR* Names[] = {TEXT("normale"), TEXT("légère"), TEXT("marquée")};
+			Label = FString::Printf(TEXT("Brume   ‹ %s ›"), Names[Env ? Env->GetHaze() : 0]);
+			break;
+		}
 		case ItemMinimap: Label = FString::Printf(TEXT("Minicarte   ‹ %s ›"), bMinimap ? TEXT("oui") : TEXT("non")); break;
 		case ItemQuit: Label = TEXT("Quitter"); break;
 		}
@@ -325,6 +331,7 @@ void ASingaporeHUD::MenuChange(int32 Delta)
 		for (TActorIterator<ASingaporeTraffic> It(GetWorld()); It; ++It) It->SetDensity(It->GetDensity() + 0.25f * Delta);
 		break;
 	case ItemClipping: if (ASingaporeEnvironment* Env = ASingaporeEnvironment::Find(this)) Env->ToggleClipping(); break;
+	case ItemHaze: if (ASingaporeEnvironment* Env = ASingaporeEnvironment::Find(this)) Env->SetHaze(Env->GetHaze() + Delta); break;
 	case ItemMinimap: bMinimap = !bMinimap; break;
 	default: break;
 	}

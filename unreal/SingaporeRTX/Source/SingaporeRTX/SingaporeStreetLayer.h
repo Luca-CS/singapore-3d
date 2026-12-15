@@ -117,6 +117,10 @@ private:
 
 	TSharedPtr<FSingaporeWorldData> WorldData;
 	TFuture<TSharedPtr<FSingaporeWorldData>> WorldDataFuture;
+	/** Emprises OSM par case de 50 m (repère local), pour savoir si un point est sous un toit. */
+	TMap<FIntPoint, TArray<int32>> BuildingGrid;
+	bool bBuildingGridReady = false;
+	bool IsUnderBuilding(const FVector2D& LonLat);
 	bool bLoadingWorld = false;
 
 	TMap<FIntPoint, FBuiltCell> Cells;

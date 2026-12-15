@@ -31,3 +31,7 @@ New-Item -ItemType Directory -Force $plugins | Out-Null
 Move-Item $uplugin.Directory.FullName $dest
 Remove-Item -Recurse -Force $extract
 "Cesium for Unreal $Version (UE $UE) installé dans $dest"
+
+# Correctif local : retrait des collisions des tuiles étalé sur plusieurs images (docs/BUGS.md, S11).
+python (Join-Path $PSScriptRoot "patch-cesium.py")
+if ($LASTEXITCODE -ne 0) { throw "Correctif Cesium non appliqué" }

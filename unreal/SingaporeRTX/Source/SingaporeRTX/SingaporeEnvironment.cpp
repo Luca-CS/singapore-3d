@@ -15,6 +15,8 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/ExponentialHeightFog.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -164,8 +166,15 @@ void ASingaporeEnvironment::BeginPlay()
 	{
 		Fog = *It;
 		DayFogColor = Fog->GetComponent()->FogInscatteringLuminance;
+		DayFogDensity = Fog->GetComponent()->FogDensity;
+		DayFogStart = Fog->GetComponent()->StartDistance;
 		bFogCaptured = true;
 		break;
+	}
+	int32 HazeArg = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("Haze="), HazeArg))
+	{
+		SetHaze(HazeArg);
 	}
 
 	MonumentPlaced.Init(false, MonumentLightTable().Num());
@@ -372,6 +381,22 @@ void ASingaporeEnvironment::UpdateMoon()
 	const double Lux = FullMoonLux * State.Illumination * SmoothStep(-1.0, 5.0, State.AltitudeDeg);
 	Moon->SetIntensity(static_cast<float>(Lux));
 	Moon->SetVisibility(State.AltitudeDeg > -2.0);
+}
+
+void ASingaporeEnvironment::SetHaze(int32 Level)
+{
+	Haze = (Level % 3 + 3) % 3;
+	if (!Fog || !bFogCaptured)
+	{
+		return;
+	}
+	// Brume tropicale : rien dans les 400 premiers mètres (la rue reste nette), puis un voile qui
+	// estompe le lointain, là où les tuiles sont les plus grossières. Purement visuel : Cesium choisit
+	// ses tuiles par erreur à l'écran, le brouillard ne change pas ce qui est chargé (docs/BUGS.md, S11).
+	static const float Density[] = {1.f, 2.5f, 5.f};
+	UExponentialHeightFogComponent* C = Fog->GetComponent();
+	C->SetFogDensity(DayFogDensity * Density[Haze]);
+	C->SetStartDistance(Haze == 0 ? DayFogStart : 40000.f);
 }
 
 void ASingaporeEnvironment::UpdateFog()

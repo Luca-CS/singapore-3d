@@ -261,3 +261,29 @@ Le fil de jeu est le goulot quand les tuiles arrivent en masse : 20-23 ms, créa
 - 346 puis 421 bâtiments, 248 et 180 ms étalées ;
 - tuiles min moyenne 69 %, 4 s sous 50 % ;
 - image 19 ms (jeu 18,7, GPU 12,0), pire 108 ms.
+
+### Suite (15/12/2026) : à-coup Cesium, brume, trous noirs
+
+**À-coup au virage : 81 ms dans Cesium.** Profil Unreal Insights du trajet CBD (`-trace=cpu,frame`, puis export `TimingInsights.ExportTimingEvents` sans interface). L'image de 124 ms au virage se répartit ainsi :
+- `Cesium::RemoveCollisionForTiles` : 81 ms ;
+- `ShowTilesToRender` : 35 ms.
+
+Les tuiles qui quittent la sélection perdent toutes leur collision dans la même image, et `SetCollisionEnabled(NoCollision)` détruit leurs corps Chaos.
+- **Correctif local** `tools/patch-cesium.py` (idempotent, appliqué par `fetch-cesium.ps1`) : ces tuiles passent en file, 2 ms au plus par image. Une tuile réaffichée entre-temps garde sa collision.
+- **Mesuré** : pire image au virage 76-82 ms, contre 95-142 ms avant.
+- **Reste** : 35 ms d'activation des collisions des tuiles entrantes. On ne peut pas les différer, car nos traçages de sol en dépendent.
+
+**Chargements parallèles.** 20 au lieu de 40 : 57 % de tuiles en moyenne, contre 45-65 % à 40. C'est dans le bruit, on garde 40.
+
+**Ramasse-miettes.** Passes de 28 à 109 ms, jamais au moment des à-coups.
+
+**Brume.** Nouvelle ligne « Brume » dans le menu Échap (`-Haze=0|1|2`) : normale, légère ou marquée.
+- Légère et marquée : rien dans les 400 premiers mètres, puis densité ×2,5 ou ×5.
+- Légère donne une brume tropicale crédible et cache le lointain grossier.
+- C'est un effet purement visuel : la sélection des tuiles par Cesium ne change pas. La coupure par brouillard de Cesium ne servirait à rien ici : les tuiles qu'elle écarte gardent la précision hors champ (`CulledSSE`), la même qu'à l'écran.
+
+**Trou noir octogonal sur le toit des Shoppes (Marina Bay Sands).** Ce n'était pas un arbre mais le **Rain Oculus**, vasque-fontaine dans le toit, cartographiée comme plan d'eau dans OSM. Notre plan d'eau plat, posé à 39 m, remplaçait la vasque de verre par un disque noir.
+- Correction : un petit plan d'eau (rayon < 150 m) est perché s'il dépasse de plus de 8 m le sol le plus bas à 15 m autour **et** s'il est au-dessus de 30 m. On garde alors l'eau des tuiles, sans découpe.
+- Le seuil absolu est nécessaire : les sondes tombent parfois dans la baie.
+- Concerne le Rain Oculus et deux piscines sur des toits (52 et 54 m).
+- Au passage, un arbre NParks situé dans une emprise OSM (sous un toit) n'est plus remplacé : sa découpe trouerait le toit. Le seuil « ciel ouvert » passe à 1,3 × hauteur + 4 m, sur 9 sondes.
