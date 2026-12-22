@@ -226,20 +226,24 @@ for (const b of rawB) {
   // points quasi alignés ou doublés supprimés
   const p = ring.filter((q, i) => { const a = ring[(i + ring.length - 1) % ring.length], c = ring[(i + 1) % ring.length]; return dist(a, q) > 0.15 && Math.abs((q[0] - a[0]) * (c[1] - a[1]) - (q[1] - a[1]) * (c[0] - a[0])) / (dist(a, c) || 1) > 0.06; });
   if (p.length < 3) continue;
-  if (num(b.t.layer) < 0 || b.t.location === 'underground' || b.t.building === 'proposed') continue;
+  if (num(b.t.layer) < 0 || num(b.t['building:levels']) < 0 || num(b.t.height) < 0 || b.t.location === 'underground' || b.t.building === 'proposed') continue;
   const o = { id: b.id, t: b.t, p, holes: b.p.slice(1).map((h) => (areaOf(h) > 0 ? h.slice().reverse() : h)), ar, c: centroid(p), bb: bboxOf(p), part: !!b.t['building:part'] && !b.t.building, lv: num(b.t['building:levels']) };
   blds.push(o); bGrid.add(o.bb, o);
 }
 log(blds.length, 'bâtiments lus');
 // Parties 3D : l'enveloppe n'est gardée que si ses parties ne la couvrent pas.
-for (const b of blds) if (b.part) { const par = bGrid.at(b.c[0], b.c[1]).find((q) => !q.part && q !== b && inRing(b.c[0], b.c[1], q.p)); if (par) { b.parent = par; par.partArea = (par.partArea ?? 0) + (num(b.t['building:min_level']) || num(b.t.min_height) ? b.ar * 0.3 : b.ar); } }
+for (const b of blds) if (b.part) { const par = bGrid.at(b.c[0], b.c[1]).filter((q) => !q.part && q !== b && inRing(b.c[0], b.c[1], q.p)).sort((x, y) => (x.t.building === 'roof') - (y.t.building === 'roof') || x.ar - y.ar)[0]; if (par) { b.parent = par; par.partArea = (par.partArea ?? 0) + (num(b.t['building:min_level']) || num(b.t.min_height) ? b.ar * 0.3 : b.ar); } }
 const live = blds.filter((b) => !(b.partArea > b.ar * 0.5));
 const kindOf = (b) => {
   const t = { ...(b.parent?.t ?? {}), ...b.t }; const v = b.parent?.t.building ?? t.building ?? 'yes'; const lv = b.lv || b.parent?.lv || 0; const h = num(t.height); const tall = lv || h / 3.5;
-  if (t.building === 'roof' || t['building:part'] === 'roof') return KIND.roof;
+  if (b.t.building === 'roof' || t['building:part'] === 'roof' || t.amenity === 'shelter' || (b.parent?.t.building === 'roof' && !(b.lv > 3))) return KIND.roof;
+  const marina = b.c[0] > 330 && b.c[0] < 1900 && b.c[1] > -900 && b.c[1] < 950; // le front de mer moderne n'a ni maisons ni « shophouses »
   if (v === 'construction') return KIND.construction;
   if (/temple|mosque|church|chapel|shrine|cathedral|synagogue|religious/.test(v) || t.amenity === 'place_of_worship') return KIND.temple;
   if (CIVIC.test(t.name ?? '')) return KIND.colonial;
+  if (/theatre|cinema|arts_centre/.test(t.amenity ?? '') && b.ar > 900) return KIND.mall;
+  if (t['building:material'] === 'glass' && b.part && num(t.height) - num(t.min_height) > 4) return KIND.glass;
+  if (marina && tall < 6 && !/parking/.test(v + t.amenity)) return b.ar > 450 ? KIND.mall : KIND.low;
   if (v === 'parking' || t.amenity === 'parking' || t.parking === 'multi-storey') return KIND.carpark;
   if (t.residential === 'HDB' || t.residential === 'hdb') return tall && tall < 4 ? KIND.low : KIND.hdb;
   if (/condominium/.test(t.residential ?? '')) return KIND.condo;
@@ -256,7 +260,7 @@ const kindOf = (b) => {
   if (b.ar > 2500 && !tall && /Tuas|Boon Lay|Jurong|Pioneer|Sungei Kadut|Changi/.test(pa)) return KIND.industrial;
   return KIND.low;
 };
-const COL = { white: 'ffffff', grey: '9a9a9a', gray: '9a9a9a', black: '303236', red: 'a8483a', brown: '8a6248', beige: 'd8c8a8', yellow: 'e2c25e', blue: '5b83ad', green: '6d9a72', orange: 'd98a4a', maroon: '7a3230', silver: 'b9bdc1', pink: 'dfa9a9', cream: 'f1e6c8', tan: 'cbb389', darkgrey: '5a5c60', darkgray: '5a5c60', lightgrey: 'c9cbcd', lightgray: 'c9cbcd', teal: '4f9a97' };
+const COL = { white: 'ffffff', grey: '9a9a9a', gray: '9a9a9a', black: '303236', red: 'a8483a', brown: '8a6248', beige: 'd8c8a8', yellow: 'e2c25e', blue: '5b83ad', green: '6d9a72', orange: 'd98a4a', maroon: '7a3230', silver: 'b9bdc1', pink: 'dfa9a9', cream: 'f1e6c8', tan: 'cbb389', darkgrey: '5a5c60', darkgray: '5a5c60', lightgrey: 'c9cbcd', lightgray: 'c9cbcd', teal: '8aa3a4' };
 const color = (v) => { if (!v) return 0; const s = v.trim().toLowerCase().split(';')[0]; const h = s[0] === '#' ? s.slice(1) : COL[s.replace(/[ _]/g, '')]; if (!h) return 0; const f = h.length === 3 ? [...h].map((c) => c + c).join('') : h; const n = parseInt(f, 16); return Number.isFinite(n) ? n + 1 : 0; };
 const ROOF = { flat: 0, gabled: 1, hipped: 2, pyramidal: 3, skillion: 4, round: 5, dome: 6, mansard: 2, gambrel: 1, saltbox: 1, equal_hipped: 2, side_hipped: 2, onion: 6, cone: 3 };
 for (const b of live) {
@@ -264,20 +268,33 @@ for (const b of live) {
   const block = hash(Math.round(b.c[0] / 70) * 7919 + Math.round(b.c[1] / 70));
   let lv = b.lv; if (!lv && !num(t.height)) lv = b.k === KIND.shophouse ? (block < 0.62 ? 2 : 3) : b.k === KIND.house ? 2 : b.k === KIND.hdb ? 11 + Math.floor(hash(b.id) * 4) : b.k === KIND.condo ? (b.ar > 280 ? 8 + Math.floor(block * 9) : 4) : b.k === KIND.office ? 5 + Math.floor(block * 5) : b.k === KIND.industrial ? 2 + Math.floor(block * 2) : b.k === KIND.carpark ? 5 : b.k === KIND.school ? 4 : b.k === KIND.mall ? 3 : b.k === KIND.roof || b.k === KIND.temple ? 1 : b.ar < 60 ? 1 : 2 + Math.floor(block * 2);
   b.h = num(t.height) || lv * fh + (b.k === KIND.hdb ? 1.4 : b.k === KIND.temple ? 4 : 0.6);
-  b.mh = num(t.min_height) || num(t['building:min_level']) * fh; if (b.mh >= b.h - 0.5) b.mh = Math.max(0, b.h - 3);
+  b.mh = num(t.min_height) || num(t['building:min_level']) * fh; b.h = Math.max(2.2, b.h); b.mh = Math.max(0, b.mh); if (b.mh >= b.h - 0.5) b.mh = Math.max(0, b.h - 3);
   b.lv = lv || Math.max(1, Math.round((b.h - b.mh) / fh));
   b.rs = t['roof:shape'] in ROOF ? ROOF[t['roof:shape']] : b.k === KIND.shophouse || (b.k === KIND.house) ? (b.k === KIND.house ? 2 : 1) : 0;
   b.rh = num(t['roof:height']);
   b.col = color(t['building:colour'] ?? b.parent?.t['building:colour']); b.rc = color(t['roof:colour'] ?? b.parent?.t['roof:colour']);
 }
 log('types :', Object.entries(KIND).map(([n, k]) => `${n} ${live.filter((b) => b.k === k).length}`).join(', '));
+// Volumes saisis deux fois (enveloppe et parties, chantier et bâtiment fini) : un seul est gardé, une tour posée sur un socle commence au toit du socle.
+const within = (b, x, y) => inRing(x, y, b.p) && !b.holes.some((h) => inRing(x, y, h)); const liveSet = new Set(live); let dropped = 0, lifted = 0;
+for (const a of [...live].sort((x, y) => x.ar - y.ar)) {
+  if (a.k === KIND.roof || !liveSet.has(a)) continue; const pts = []; const [x0, y0, x1, y1] = a.bb; for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const x = x0 + ((i + 0.5) / 9) * (x1 - x0), y = y0 + ((j + 0.5) / 9) * (y1 - y0); if (within(a, x, y)) pts.push([x, y]); } if (pts.length < 4) continue;
+  const hit = new Map(); for (const [x, y] of pts) for (const q of bGrid.at(x, y)) if (q !== a && liveSet.has(q) && q.k !== KIND.roof && within(q, x, y)) hit.set(q, (hit.get(q) ?? 0) + 1);
+  for (const [b, n] of hit) {
+    const f = n / pts.length; if (f < 0.6 || !liveSet.has(a) || !liveSet.has(b) || Math.min(a.h, b.h) - Math.max(a.mh, b.mh) < 0.8) continue;
+    if (b.k === KIND.construction && a.k !== KIND.construction && f > 0.8 && a.ar > b.ar * 0.7) { liveSet.delete(b); dropped++; continue; }
+    if (a.h <= b.h + 1.5 && a.mh >= b.mh - 1.5) { liveSet.delete(a); dropped++; break; }
+    if (a.h > b.h && f >= 0.9) { const k = (a.h - b.h) / (a.h - a.mh); a.lv = Math.max(1, Math.round(a.lv * Math.min(1, k))); a.mh = Math.max(a.mh, b.h); lifted++; } else if (a.h <= b.h && b.mh > a.mh + 2) { a.lv = Math.max(1, Math.round((a.lv * (b.mh - a.mh)) / (a.h - a.mh))); a.h = b.mh; }
+  }
+}
+for (let i = live.length - 1; i >= 0; i--) if (!liveSet.has(live[i])) live.splice(i, 1); log(dropped, 'volumes en double retirés,', lifted, 'tours posées sur leur socle');
 // Murs mitoyens et côté rue.
-const liveSet = new Set(live);
 for (const b of live) {
   const n = b.p.length; b.nb = new Array(n).fill(0); b.fr = 0; const cand = [];
   for (let i = 0; i < n; i++) {
     const a = b.p[i], c = b.p[(i + 1) % n], l = dist(a, c); if (l < 0.6) continue;
     const ox = (c[1] - a[1]) / l, oy = -(c[0] - a[0]) / l; let hits = 0, hh = 1e9;
+    { let twin = 0; const near = new Map(); for (const f of [0.15, 0.5, 0.85]) { const px = a[0] + (c[0] - a[0]) * f, py = a[1] + (c[1] - a[1]) * f; for (const q of bGrid.at(px, py)) if (q !== b && liveSet.has(q) && q.k !== KIND.roof && (q.h > b.h + 0.01 || (q.h > b.h - 0.01 && q.id > b.id)) && q.mh <= b.mh + 0.5 && within(q, px - ox * 0.25, py - oy * 0.25) && !within(q, px + ox * 0.25, py + oy * 0.25)) near.set(q, (near.get(q) ?? 0) + 1); } for (const n2 of near.values()) twin = Math.max(twin, n2); if (twin >= 2) { b.nb[i] = Math.ceil(b.h * 10) + 1; continue; } } // même plan, même côté : le mur du plus haut suffit
     for (const f of [0.2, 0.5, 0.8]) { const x = a[0] + (c[0] - a[0]) * f + ox * 0.6, y = a[1] + (c[1] - a[1]) * f + oy * 0.6; for (const q of bGrid.at(x, y)) if (q !== b && liveSet.has(q) && !q.mh && q.k !== KIND.roof && inRing(x, y, q.p)) { hits++; hh = Math.min(hh, q.h); break; } }
     if (hits >= 2) { b.nb[i] = Math.round(hh * 10); continue; }
     if (l < 2.5) continue;
@@ -339,7 +356,7 @@ for (const b of live) {
   const tx = Math.floor(b.c[0] / TILE), ty = Math.floor(b.c[1] / TILE); const k = `${tx}_${ty}`; let t = tiles.get(k); if (!t) tiles.set(k, (t = { x: tx, y: ty, m: [], v: [] }));
   let p = b.p; // simplification : on retire les sommets qui changent le contour de moins de 1,2 m
   for (let changed = true; changed && p.length > 4;) { changed = false; for (let i = 0; i < p.length && p.length > 4; i++) { const a = p[(i + p.length - 1) % p.length], c = p[(i + 1) % p.length]; const d = Math.abs((p[i][0] - a[0]) * (c[1] - a[1]) - (p[i][1] - a[1]) * (c[0] - a[0])) / (dist(a, c) || 1); if (d < 1.2) { p = p.filter((_, j) => j !== i); changed = true; } } }
-  t.m.push(b.k, Math.min(255, p.length), Math.min(255, b.lv), b.rs, cm(b.h) / 10 | 0, cm(b.mh) / 10 | 0, c565(b.col), b.id % 60000, c565(b.rc), nameId(b.t.name ?? b.parent?.t.name) & 65535);
+  t.m.push(b.k, Math.min(255, p.length), Math.max(1, Math.min(255, b.lv)), b.rs, Math.max(0, cm(b.h) / 10 | 0), Math.max(0, cm(b.mh) / 10 | 0), c565(b.col), b.id % 60000, c565(b.rc), nameId(b.t.name ?? b.parent?.t.name) & 65535);
   for (const [x, y] of p.slice(0, 255)) t.v.push(Math.round((x - (tx + 0.5) * TILE) * 10), Math.round((y - (ty + 0.5) * TILE) * 10));
 }
 const clampI = (a) => Int16Array.from(a, (v) => Math.max(-32768, Math.min(32767, v)));

@@ -93,7 +93,7 @@ export function building(m, b, lod, signs) {
   const flat = b.rs === 0 || b.rs === 6 || b.rs === 5 || area > 2600; let rf = null; const rise = b.rh || Math.min(6, Math.sqrt(area) * (k === KIND.shophouse ? 0.2 : 0.17) + 0.6);
   const rcol = b.rc ?? null;
   if (!flat) {
-    const ax = k === KIND.shophouse && front ? [front.ux, front.uz] : longest(b.p); const hip = (b.rs === 2 || b.rs === 3) && k !== KIND.shophouse; const tile = k !== KIND.industrial && !tall;
+    const ax = k === KIND.shophouse && front ? [front.ux, front.uz] : longest(b.p); const hip = (b.rs === 2 || b.rs === 3) && k !== KIND.shophouse; const tile = !tall && b.rs !== 4 && k !== KIND.industrial && k !== KIND.glass && k !== KIND.mall && k !== KIND.office;
     rf = pitched(m, b.p, top - (b.rh ? b.rh : 0), ax, rise, hip, rcol ? (tall ? rcol : mixc(rcol, 0xffffff, 0.45)) : tile ? pick(ROOFC.tile, S(6)) : tall ? lum(wall, 0.9) : 0xffffff, tile ? M.rooftile : M.metal, 0, seed, hip ? 0.55 : k === KIND.shophouse ? 0 : 0.35);
     if (hip && lod === 0) flatCap(m, offsetPoly(b.p, 0.55), null, top - 0.02, 0xe9e4d8, M.paint, 220, seed, -1);
     if (k === KIND.shophouse && lod === 0) { const [a0, a1, bm, ry, ux, uz, vx, vz] = rf.ridge; const am = (a0 + a1) / 2; m.box(ux * am + vx * bm, uz * am + vz * bm, ry - 0.06, ry + 0.12, (a1 - a0) / 2, 0.14, Math.atan2(-uz, ux), 0xb98a6c, M.concrete, 0, seed); }
