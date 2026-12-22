@@ -1,9 +1,11 @@
 // Rendu : WebGPU, ciel, soleil et ombres, occlusion, agrandissement temporel, halo, étalonnage.
 import * as THREE from 'three/webgpu';
-import { Fn, If, attribute, reflect, cameraPosition, cameraViewMatrix, packNormalToRGB, unpackRGBToNormal, float, fog, fract, luminance, max, mix, mrt, normalView, normalize, output, pass, positionLocal, positionView, positionWorld, renderGroup, renderOutput, rtt, sampler, screenUV, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, velocity, wgslFn } from 'three/tsl';
+import { Fn, If, Loop, attribute, reflect, cameraPosition, cameraViewMatrix, packNormalToRGB, unpackRGBToNormal, float, fog, fract, luminance, max, mix, mrt, normalView, normalize, output, pass, positionLocal, positionView, positionWorld, renderGroup, renderOutput, rtt, sampler, screenCoordinate, screenUV, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, velocity, wgslFn } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
+import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { Cascades } from './cascades.js';
 import { cloudFn, cloudShade, lampLight, skyFn, surface } from './shaders.js';
 import { SHUT_WGSL, TAG } from './hours.js';
@@ -12,7 +14,7 @@ import { gi, giAt, reflectAt, Relight } from './gi.js';
 
 export const U = {
   sun: uniform(new THREE.Vector3(0.4, 0.8, 0.3)), sunN: uniform(new THREE.Vector3(0.4, 0.8, 0.3)), zen: uniform(new THREE.Color()), hor: uniform(new THREE.Color()), anti: uniform(new THREE.Color()), glow: uniform(new THREE.Color()), lit: uniform(new THREE.Color()), shade: uniform(new THREE.Color()),
-  night: uniform(0), glowK: uniform(0), hour: uniform(12), time: uniform(0), wet: uniform(0), haze: uniform(1), cover: uniform(0.46), lampOrg: uniform(new THREE.Vector2()), cam: uniform(new THREE.Vector2()), sunCol: uniform(new THREE.Color()), ground: uniform(new THREE.Color()),
+  night: uniform(0), glowK: uniform(0), hour: uniform(12), time: uniform(0), wet: uniform(0), haze: uniform(1), cover: uniform(0.46), lampOrg: uniform(new THREE.Vector2()), cam: uniform(new THREE.Vector2()), refl: uniform(1), sunCol: uniform(new THREE.Color()), ground: uniform(new THREE.Color()),
 };
 for (const k in U) U[k].setGroup(renderGroup); // une seule copie par rendu, et non une par objet
 export const lampTex = new THREE.DataTexture(new Float32Array(256 * 128 * 4), 256, 128, THREE.RGBAFormat, THREE.FloatType); lampTex.needsUpdate = true;
@@ -62,14 +64,25 @@ export async function createEngine(canvas, qName) {
     sp.getTexture('normal').type = THREE.UnsignedByteType; const col = sp.getTextureNode('output'), dep = sp.getTextureNode('depth'), vel = sp.getTextureNode('velocity');
     let beauty = col;
     if (E.q.ao) { const nrm = sp.getTextureNode('normal'); const g = ao(dep, nrm.sample ? nodeNormal(nrm) : nrm, camera); g.resolutionScale = 0.5 * E.q.scale; g.radius.value = 1.6; g.thickness.value = 1.5; g.scale.value = 1.15; g.samples.value = 10; g.useTemporalFiltering = true; E.aoPass = g; const a = g.getTextureNode().sample(screenUV).r; const l = luminance(col.rgb); const k = mix(a, 1, smoothstep(0.35, 1.6, l).mul(0.65)); const view = sp.getLinearDepthNode(); const fade = smoothstep(0.004, 0.014, view); beauty = vec4(col.rgb.mul(mix(k, 1, fade)), 1); }
+    /* Rayons du soleil : on remonte vers le disque, chaque morceau de ciel dégagé éclaire l'air ; le bruit est lissé par l'accumulation temporelle */
+    if (E.qName !== 'low') { const base = beauty; beauty = Fn(() => {
+      const o = base.toVar(); If(E.ray.z.greaterThan(0.002), () => {
+        const n = fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715)).fract().mul(52.9829189).add(U.time.mul(37.3).fract())); const to = E.ray.xy.sub(screenUV).toVar(), a = float(0).toVar();
+        Loop(14, ({ i }) => { const q = screenUV.add(to.mul(float(i).add(n).div(14).mul(0.92))); const inside = q.x.greaterThan(0).and(q.x.lessThan(1)).and(q.y.greaterThan(0)).and(q.y.lessThan(1)); a.addAssign(inside.and(dep.sample(q).r.lessThanEqual(0)).select(float(1), float(0))); });
+        const far = to.mul(vec2(1.78, 1)).length(); const air = float(1).sub(depthToZ(dep.sample(screenUV).r).mul(-0.011).exp()); o.rgb.addAssign(U.glow.mul(a.div(14).mul(far.mul(-3).exp()).mul(E.ray.z).mul(air))); }); return o; })(); }
     const b = rtt(beauty); b.setResolutionScale(E.q.scale); const t = taau(b, dep, vel, camera); E.taau = t; const tt = t.getTextureNode();
     const bl = bloom(tt, 0.22, 0.55, 1.1); E.bloom = bl;
-    const c = tt.rgb.add(bl.rgb); const p = screenUV.sub(0.5); const vig = float(1).sub(p.dot(p).mul(0.32));
+    const sh = E.qName === 'low' ? tt : sharpen(tt, E.crisp); E.sharp = sh;
+    E.compose = () => {
+    E.dof?.dispose(); E.dof = null; let im = sh; if (E.shot) { const vz = sp.getViewZNode(), at = depthToZ(dep.sample(vec2(0.5, 0.5)).r).clamp(0.6, 900); im = E.dof = dof(sh, vz, at, at.mul(at).mul(0.16).add(0.5), 5.5); } /* mode photo : la mise au point suit le centre de l'image */
+    const c = im.rgb.add(bl.rgb); const p = screenUV.sub(0.5); const vig = float(1).sub(p.dot(p).mul(0.32));
     const tone = renderOutput(vec4(c.mul(vig), 1)); const lum = luminance(tone.rgb); const sat = mix(vec3(lum), tone.rgb, E.sat); const con = sat.sub(0.5).mul(E.con).add(0.5);
-    pipe.outputNode = vec4(con, 1); pipe.outputColorTransform = false; pipe.needsUpdate = true;
+    const gr = fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715)).fract().mul(52.9829189).add(U.time.mul(61.7).fract())).sub(0.5); /* grain léger, qui efface aussi les bandes dans le ciel */ pipe.outputNode = vec4(con.add(gr.mul(mix(0.016, 0.006, lum)).mul(E.grain)), 1); pipe.outputColorTransform = false; pipe.needsUpdate = true; }; E.compose();
   };
+  const depthToZ = (d) => float(camera.near * camera.far).div(d.mul(camera.far - camera.near).add(camera.near)); /* profondeur inversée : 1 au plus près, 0 à l'infini */
+  E.setShot = (on) => { if (!!E.shot === on) return; E.shot = on; E.compose(); };
   const nodeNormal = (n) => { const f = Fn(() => unpackRGBToNormal(n.sample(screenUV)))(); f.sample = (u) => unpackRGBToNormal(n.sample(u)); return f; };
-  E.sat = uniform(1.13); E.con = uniform(1.1); E.buildPost();
+  E.ray = uniform(new THREE.Vector3()); E.crisp = uniform(0.55); E.grain = uniform(0.5); E.sat = uniform(1.13); E.con = uniform(1.1); E.buildPost();
   E.setQuality = (name) => { E.qName = name; E.q = QUALITY[name]; E.csm.dispose(); makeShadow(); E.buildPost(); scene.traverse((o) => { if (o.material && o.receiveShadow) o.material.needsUpdate = true; }); };
   E.setScale = (s) => { E.scenePass.setResolutionScale(s); };
   E.resize = () => { const w = E.fixed?.[0] ?? innerWidth, h = E.fixed?.[1] ?? innerHeight; renderer.setPixelRatio(E.fixed ? 1 : Math.min(devicePixelRatio, 1.5)); renderer.setSize(w, h, !E.fixed); camera.aspect = w / h; camera.updateProjectionMatrix(); };
@@ -81,8 +94,10 @@ export async function createEngine(canvas, qName) {
     if (metering || ++mn % 5) return; const tex = renderer.backend.get(E.taau.getTextureNode().value).texture; if (!tex) return; metering = true; const e = D.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline(mp); p.setBindGroup(0, D.createBindGroup({ layout: mp.getBindGroupLayout(0), entries: [{ binding: 0, resource: tex.createView() }, { binding: 1, resource: { buffer: mb } }] })); p.dispatchWorkgroups(1); p.end(); e.copyBufferToBuffer(mb, 0, rb, 0, 16); D.queue.submit([e.finish()]);
     rb.mapAsync(GPUMapMode.READ).then(() => { E.seen = 2 ** new Float32Array(rb.getMappedRange())[0]; rb.unmap(); metering = false; }).catch(() => { metering = false; });
   };
-  E.adapt = (dt, now) => { if (E.seen) { const key = 0.2 * (1 - E.night) + 0.055 * E.night, want = Math.min(1.45, Math.max(0.78, (key / E.seen) ** 0.42)); E.eye += (want - E.eye) * (now ? 1 : 1 - Math.exp(-dt * (want < E.eye ? 2.4 : 1.1))); } renderer.toneMappingExposure = E.expo * E.eye; };
-  E.render = (water) => { renderer.info.reset(); E.mirror?.render(water && E.qName !== 'low'); pipe.render(); meter(); };
+  E.adapt = (dt, now) => { if (E.seen) { const key = 0.2 * (1 - E.night) + 0.034 * E.night, want = Math.min(1.45, Math.max(0.78, (key / E.seen) ** 0.42)); E.eye += (want - E.eye) * (now ? 1 : 1 - Math.exp(-dt * (want < E.eye ? 2.4 : 1.1))); } renderer.toneMappingExposure = E.expo * E.eye; };
+  const rv = new THREE.Vector3(); const rays = () => { camera.updateMatrixWorld(); const s = U.sun.value, k = rv.copy(s).transformDirection(camera.matrixWorldInverse); if (k.z > -0.05) { E.ray.value.z = 0; return; } const f = camera.projectionMatrix.elements, u = 0.5 + (0.5 * k.x * f[0]) / -k.z, v = 0.5 - (0.5 * k.y * f[5]) / -k.z; const out = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) - 0.5, S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    E.ray.value.set(u, v, 0.2 * (1 - S(0, 0.35, out)) * S(-0.02, 0.06, s.y) * (1 - E.night) * (1 - (E.weather?.grey ?? 0)) * Math.min(1.6, 0.4 + 0.6 * U.haze.value)); };
+  E.render = (water) => { rays(); renderer.info.reset(); E.mirror?.render(water && E.qName !== 'low'); pipe.render(); meter(); };
   return E;
 }
 
@@ -98,7 +113,7 @@ export function setTimeOfDay(E, h) {
   const W = E.weather ?? { grey: 0, rain: 0 }, gr = W.grey, dim = 1 - 0.42 * W.rain; const greyOf = (c, k) => { const l = c.r * 0.25 + c.g * 0.6 + c.b * 0.15; c.lerp(new THREE.Color(l * 0.94, l, l * 1.04), k * gr).multiplyScalar(1 - (1 - dim) * gr); }; greyOf(U.zen.value, 0.8); greyOf(U.hor.value, 0.7); greyOf(U.anti.value, 0.7); greyOf(U.lit.value, 0.8); greyOf(U.shade.value, 0.6); U.lit.value.multiplyScalar(1 - 0.38 * gr); U.glow.value.multiplyScalar(1 - 0.92 * gr); U.cover.value = 0.46 + 0.32 * gr; U.wet.value = W.rain; const sunK = Math.max(0, 1 - 1.02 * gr);
   U.night.value = night; U.hour.value = h; const isDay = y > 0.0; const ls = isDay ? s : new THREE.Vector3(-0.45, 0.72, 0.4).normalize(); U.sun.value.copy(s); U.sunN.value.copy(ls);
   E.sun.color.copy(isDay ? C(1, 0.955, 0.87).lerp(C(1, 0.52, 0.24), low) : C(0.55, 0.65, 1)); E.sun.intensity = isDay ? 5.6 * THREE.MathUtils.smoothstep(y, 0, 0.3) + 0.25 * low : 0.035; E.sun.intensity *= isDay ? sunK : 1; U.sunCol.value.copy(E.sun.color).multiplyScalar(E.sun.intensity);
-  E.sun.position.copy(ls).multiplyScalar(500); E.sun.target.position.set(0, 0, 0); E.scene.environmentIntensity = 0.72 + 0.28 * night + 0.5 * gr; E.expo = 0.92 + night * 0.75; if (E.csm) E.csm.dirty = true; E.updateEnv(); E.night = night; E.hour = h;
+  E.sun.position.copy(ls).multiplyScalar(500); E.sun.target.position.set(0, 0, 0); E.scene.environmentIntensity = 0.72 + 0.28 * night + 0.5 * gr; E.expo = 0.92 + night * 0.62; if (E.csm) E.csm.dirty = true; E.updateEnv(); E.night = night; E.hour = h;
   /* lumière indirecte : ciel moyen, soleil, vitrines ouvertes plus ou moins tard */
   const cv = U.cover.value * 0.8, amb = gi.amb.value.copy(U.zen.value).multiplyScalar(0.55).add(U.hor.value.clone().add(U.anti.value).multiplyScalar(0.225)).multiplyScalar(1 - cv).add(U.lit.value.clone().lerp(U.shade.value, 0.6).multiplyScalar(cv)).multiplyScalar(E.scene.environmentIntensity); const open = h > 6 && h < 22 ? 1 : h < 23.5 && h > 6 ? 1 - (h - 22) * 0.5 : 0.25; U.glowK.value = night * open * 0.75 + (1 - night) * 0.05;
   const sc = U.sunCol.value; gi.far.value.setRGB(0.13 * (sc.r * Math.max(0, ls.y) * 0.318 + amb.r * 0.8), 0.13 * (sc.g * Math.max(0, ls.y) * 0.318 + amb.g * 0.8), 0.12 * (sc.b * Math.max(0, ls.y) * 0.318 + amb.b * 0.8)); E.gi = { sun: ls.clone(), sunC: sc, night, glow: U.glowK.value };
@@ -141,7 +156,7 @@ export function worldMaterial(layers, { far = false, maskTex = null } = {}) {
     const o = em.rgb.add(alb.rgb.mul(lampAt(nn.xyz).add(G.rgb).add(gi.amb.mul(G.a).mul(mir.a).mul(0.6)))).toVar();
     If(mir.a.greaterThan(0.01), () => {
       const v = normalize(positionWorld.sub(cameraPosition)), r0 = reflect(v, nn.xyz), r = normalize(vec3(r0.x, far ? max(r0.y, 0.01) : r0.y, r0.z)).toVar(); const up = normalize(vec3(r.x, max(r.y, 0.02), r.z)); const hz = skyAt(up, float(0)).toVar(), sk = clouds(r, hz); const f = float(1).sub(max(v.negate().dot(nn.xyz), 0)).pow(5); const F = mir.rgb.add(vec3(1).sub(mir.rgb).mul(f).mul(0.92));
-      const c = far ? mix(gi.amb.mul(0.28), sk, smoothstep(-10, 70, positionWorld.y.add(r0.y.mul(120)))) : reflectAt(r, sk, hz, U); o.addAssign(c.mul(F).mul(mir.a));
+      const c = far ? mix(gi.amb.mul(0.28), sk, smoothstep(-10, 70, positionWorld.y.add(r0.y.mul(120)))) : reflectAt(r, sk, hz, U); o.addAssign(c.mul(F).mul(mir.a).mul(U.refl));
     }); return o;
   })();
   if (!far) { // toiles, stores et vêtements pendus : léger mouvement d'air

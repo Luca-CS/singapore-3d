@@ -69,7 +69,7 @@ export class Batch {
   add(x, y, z, a, px, pz, pa, r, g, b, w, ph = 0, pph = 0) { if (this.n >= this.cap) return; const i = this.n++ * 4, { ia, ip, ic } = this.at; ia.array.set([x, y, z, a], i); ip.array.set([px, pa, pz, pph], i); ic.array.set([r, g, b, w], i); if (this.at.ph) this.at.ph.array[i / 4] = ph; }
   flush() { this.mesh.geometry.instanceCount = this.n; this.mesh.visible = this.n > 0; if (this.n) for (const k in this.at) { const a = this.at[k]; a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; } }
 }
-const PAINT = [[0.8, 0.8, 0.79], [0.8, 0.8, 0.79], [0.62, 0.64, 0.66], [0.32, 0.34, 0.36], [0.03, 0.03, 0.035], [0.03, 0.03, 0.035], [0.08, 0.09, 0.1], [0.35, 0.02, 0.02], [0.02, 0.07, 0.22], [0.25, 0.2, 0.14], [0.03, 0.12, 0.1]]; const TAXI = [[0.0, 0.13, 0.55], [0.0, 0.13, 0.55], [0.85, 0.5, 0.0], [0.42, 0.44, 0.45], [0.75, 0.05, 0.03]]; const BUS = [[0.22, 0.62, 0.05], [0.22, 0.62, 0.05], [0.55, 0.02, 0.08]];
+const PAINT = [[0.8, 0.8, 0.79], [0.8, 0.8, 0.79], [0.62, 0.64, 0.66], [0.32, 0.34, 0.36], [0.03, 0.03, 0.035], [0.03, 0.03, 0.035], [0.08, 0.09, 0.1], [0.35, 0.02, 0.02], [0.02, 0.07, 0.22], [0.25, 0.2, 0.14], [0.03, 0.12, 0.1]]; const TAXI = [[0.0, 0.13, 0.55], [0.0, 0.13, 0.55], [0.85, 0.5, 0.0], [0.42, 0.44, 0.45], [0.75, 0.05, 0.03]]; const BUS = [[0.13, 0.37, 0.035], [0.13, 0.37, 0.035], [0.42, 0.015, 0.05]];
 const HALF = { sedan: [2.3, 0.9], hatch: [2, 0.88], suv: [2.35, 0.95], taxi: [2.3, 0.9], van: [2.5, 0.95], lorry: [3.2, 1.05], bus: [6, 1.27], deck: [6, 1.27], moto: [1, 0.35] };
 const TYPES = ['sedan', 'hatch', 'suv', 'taxi', 'van', 'lorry', 'bus', 'deck', 'moto'];
 

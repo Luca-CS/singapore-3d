@@ -88,7 +88,7 @@ fn slats(uv: vec2<f32>, fw: vec2<f32>, r: f32) -> vec4<f32> { // rideau métalli
 export const surface = wgslFn(`
 fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32>, sN: sampler, wp: vec3<f32>, n0: vec3<f32>, uv: vec2<f32>, tint: vec4<f32>, mt: vec4<f32>, eye: vec3<f32>, night: f32, time: f32, wet: f32, hour: f32) -> mat4x4<f32> {
   let id = i32(round(mt.x)); let sty = i32(round(mt.y)); let seed = round(mt.z); let flag = i32(round(mt.w));
-  let N = normalize(n0); let V = normalize(eye - wp); let dist = distance(eye, wp);
+  let N0 = normalize(n0); let V = normalize(eye - wp); let dist = distance(eye, wp); let N = select(N0, -N0, dot(N0, V) < -0.12); /* toile ou feuille vue de dos : la normale suit l'œil */
   var T = vec3<f32>(1.0, 0.0, 0.0); if (abs(N.y) < 0.98) { T = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), N)); } let B = cross(N, T);
   let dx = dpdx(uv); let dy = dpdy(uv); let fw = abs(dx) + abs(dy);
   let base = lin(tint.rgb); var alb = base; var rough = 0.8; var metal = 0.0; var nor = N; var em = vec3<f32>(0.0); var ao = 1.0; var mir = vec4<f32>(0.0);
@@ -117,7 +117,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
     var c = mix(wallc, wallc * 0.55, w * (1.0 - w2)); c = mix(c, glass, pane); let cov = min(1.0, s.z) * min(1.0, s.w); var mean = mix(wallc, glass, cov * 0.92);
     if (z.z == 8.0) { let run = floor((cell.y + floor(h11(cell.x * 3.7 + seed) * 4.0)) / 2.0); let k = h21(vec2<f32>(cell.x + seed, run)); let blue = vec3<f32>(0.13, 0.2, 0.36); if (k < 0.36) { c = wallc; } else if (k < 0.5) { c = mix(wallc, blue, rect(q, vec2<f32>(0.04, -1.0), vec2<f32>(0.96, 2.0), fw)); } mean = wallc * 0.55 + blue * 0.14 + glass * 0.31; }
     if (z.z != 1.0 && z.z != 3.0 && s.w < 1.0) { let v = clamp((lo.y - q.y) / max(lo.y, 0.02), 0.0, 1.0); let dr = step(q.y, lo.y) * band(q.x, lo.x - 0.03, hi.x + 0.03, fw.x) * (1.0 - v) * smoothstep(0.35, 0.8, vn(vec2<f32>(m.x * 6.0, cell.y * 3.0 + seed))); c *= 1.0 - 0.3 * dr * (1.0 - far); } /* coulures sous les appuis */
-    c *= 1.0 - 0.16 * band(q.y, 0.0, 0.05, fw.y) * (1.0 - far); alb = mix(c, mean, far); let g = mix(pane, cov, far); rough = mix(a.a, gr, g); metal = gm * g; let warm = mix(vec3<f32>(1.0, 0.66, 0.34), vec3<f32>(0.85, 0.92, 1.0), step(0.68, h11(r * 23.0))); em = warm * lit * mix(pane, cov, far) * 1.6;
+    c *= 1.0 - 0.16 * band(q.y, 0.0, 0.05, fw.y) * (1.0 - far); alb = mix(c, mean, far); let g = mix(pane, cov, far); rough = mix(a.a, gr, g); metal = gm * g; let warm = mix(vec3<f32>(1.0, 0.66, 0.34), vec3<f32>(0.85, 0.92, 1.0), step(0.68, h11(r * 23.0))); let blind = smoothstep(0.0, 0.04, q.y - lo.y - (hi.y - lo.y) * h11(r * 67.0) * step(0.45, h11(r * 5.3))); em = warm * lit * mix(pane * mix(0.42, 1.0, blind) * (0.62 + 0.5 * vn(vec2<f32>(q.x * 5.0 + r * 40.0, q.y * 3.0 + r * 9.0))), cov * 0.72, far) * (0.3 + 0.95 * h11(r * 31.0)) * 1.05;
     let jit = (vec2<f32>(h11(r * 7.0), h11(r * 11.0)) - 0.5) * 0.03 * g * (1.0 - far); nor = normalize(N + T * jit.x + B * jit.y); ao = 1.0 - 0.25 * w * (1.0 - far); if (z.z != 1.0 && z.z != 3.0 && z.z != 4.0) { mir = vec4<f32>(vec3<f32>(0.055) + metal * 0.12, g * 0.9); metal = 0.0; }
   } else if (id == ${M.curtain}) {
     let cell = floor(uv); let q = uv - cell; let r = h21(cell + vec2<f32>(seed * 1.31, seed * 0.77)); let far = smoothstep(0.3, 1.0, max(fw.x, fw.y)); let v3 = fract(seed * 0.173);
@@ -137,7 +137,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
   } else if (id == ${M.glass}) {
     let r = h11(seed * 1.93 + 0.7); let d = vec3<f32>(-Vt.x, -Vt.y, Vt.z); let shop = select(0.0, 1.0, sty == 2); var c = room(uv + vec2<f32>(select(r * 3.0, 0.0, sty == 2), 0.0), d, seed, select(vec3<f32>(3.6 + r, 2.9, 3.5), vec3<f32>(5.4, 3.4, 6.5), sty == 2), select(0.0, f32(max(flag, 16) - 15), sty == 2), time) * 0.2; metal = 0.3; rough = 0.05;
     let lit = select(select(0.0, 1.0, h11(seed * 5.7) < 0.45), 1.0, sty == 2 && r < 0.86); if (sty == 0 && r < 0.45) { let open = 0.25 + 0.5 * h11(seed * 3.1); if (fract(uv.x * 0.9) < open || r < 0.2) { c = mix(vec3<f32>(0.5, 0.46, 0.38), vec3<f32>(0.22, 0.27, 0.32), h11(seed * 2.2)) * (0.42 + 0.14 * sin(uv.x * 70.0)); metal = 0.0; rough = 0.35; } }
-    alb = c; let warm = mix(vec3<f32>(1.0, 0.68, 0.38), vec3<f32>(0.88, 0.94, 1.0), step(0.6, h11(seed * 8.1))); let ty = f32(max(flag, 16) - 16); let kv = seed - floor(seed / 8.0) * 8.0; var closed = 0.0; if (sty == 2) { closed = shutAt(ty, kv, hour); } em = c * warm * lit * (night * 3.6 + shop * 2.6) * (1.0 - 0.94 * closed); let jit = (vec2<f32>(h11(seed * 7.0), h11(seed * 11.0)) - 0.5) * 0.02; nor = normalize(N + T * jit.x + B * jit.y);
+    alb = c; let warm = mix(vec3<f32>(1.0, 0.68, 0.38), vec3<f32>(0.88, 0.94, 1.0), step(0.6, h11(seed * 8.1))); let ty = f32(max(flag, 16) - 16); let kv = seed - floor(seed / 8.0) * 8.0; var closed = 0.0; if (sty == 2) { closed = shutAt(ty, kv, hour); } em = c * warm * lit * (night * select(2.0, 2.6, sty == 2) + shop * 2.6) * (1.0 - 0.94 * closed); let jit = (vec2<f32>(h11(seed * 7.0), h11(seed * 11.0)) - 0.5) * 0.02; nor = normalize(N + T * jit.x + B * jit.y);
     if (closed > 0.0 && ty != 9.0 && ty != 13.0 && !(ty == 3.0 && kv < 4.0) && uv.y > 3.6 * (1.0 - closed)) { let s = slats(uv, fw, h11(seed * 3.7 + 0.3)); alb = s.rgb; em = vec3<f32>(0.0); metal = 0.15; rough = 0.45; nor = normalize(N + B * s.a); } else { mir = vec4<f32>(vec3<f32>(0.05), 1.0); metal = 0.0; }
   } else if (id == ${M.shopfront}) {
     if (sty == 1) { let u = fract(uv.x / 6.2) * 6.2; let col = max(band(u, 0.0, 0.42, fw.x), band(u, 5.9, 6.2, fw.x)); let beam = smoothstep(3.3, 3.4, uv.y); let c = room(vec2<f32>(uv.x, uv.y), vec3<f32>(-Vt.x, -Vt.y, Vt.z), floor(uv.x / 6.2) + seed, vec3<f32>(6.2, 3.6, 4.3), 1.0 + floor(h11(floor(uv.x / 6.2) * 3.3 + seed) * 13.9), time); alb = mix(c * 0.42 + base * 0.06, base * 0.9, max(col, beam)); em = c * vec3<f32>(1.0, 0.75, 0.45) * night * 1.1 * (1.0 - max(col, beam)); rough = 0.8; }
@@ -181,10 +181,10 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
 export const lampLight = wgslFn(`
 fn lampLight(g: texture_2d<f32>, wp: vec3<f32>, n: vec3<f32>, org: vec2<f32>, night: f32) -> vec3<f32> {
   if (night < 0.02) { return vec3<f32>(0.0); }
-  let p = (wp.xz - org) / 16.0; let b = vec2<i32>(floor(p - 0.5)); var e = vec3<f32>(0.0);
-  for (var i = 0; i < 4; i++) { let c = b + vec2<i32>(i & 1, i >> 1); if (c.x < 0 || c.y < 0 || c.x > 127 || c.y > 127) { continue; }
-    for (var j = 0; j < 2; j++) { let l = textureLoad(g, vec2<i32>(c.x * 2 + j, c.y), 0); if (l.w < 0.5) { continue; } let d = l.xyz - wp; let d2 = dot(d, d); if (d2 > 700.0) { continue; } let L = d / sqrt(d2 + 0.01); let down = smoothstep(0.15, 0.75, L.y); let att = pow(clamp(1.0 - d2 / 700.0, 0.0, 1.0), 2.0) / (d2 + 6.0); let c3 = select(vec3<f32>(1.0, 0.87, 0.7) * 95.0, vec3<f32>(1.0, 0.7, 0.4) * 46.0, l.w < 1.5); e += c3 * att * down * max(dot(n, L) * 0.85 + 0.15, 0.0); } }
-  let rad = dot(e, vec3<f32>(0.33)); e = e / (1.0 + rad * 0.16); e += vec3<f32>(1.0, 0.76, 0.54) * 0.085 * (0.62 + 0.38 * n.y) * exp(-max(wp.y, 0.0) / 70.0); // lueur de la ville
+  let p = (wp.xz - org) / 16.0; let b = vec2<i32>(floor(p)) - 1; var e = vec3<f32>(0.0);
+  for (var i = 0; i < 9; i++) { let c = b + vec2<i32>(i % 3, i / 3); if (c.x < 0 || c.y < 0 || c.x > 127 || c.y > 127) { continue; }
+    for (var j = 0; j < 2; j++) { let l = textureLoad(g, vec2<i32>(c.x * 2 + j, c.y), 0); if (l.w < 0.5) { continue; } let d = l.xyz - wp; let d2 = dot(d, d); let dh = dot(d.xz, d.xz); if (dh > 256.0) { continue; } /* 3 × 3 cases de 16 m : la portée s'annule avant le bord de la zone lue */ let L = d / sqrt(d2 + 0.01); let down = smoothstep(0.15, 0.75, L.y); let win = 1.0 - dh / 256.0; let att = win * win / (d2 + 6.0) * 1.25; let c3 = select(vec3<f32>(1.0, 0.87, 0.7) * 95.0, vec3<f32>(1.0, 0.7, 0.4) * 46.0, l.w < 1.5); e += c3 * att * down * max(dot(n, L) * 0.85 + 0.15, 0.0); } }
+  let rad = dot(e, vec3<f32>(0.33)); e = e / (1.0 + rad * 0.16); e += vec3<f32>(1.0, 0.76, 0.54) * 0.042 * (0.62 + 0.38 * n.y) * exp(-max(wp.y, 0.0) / 70.0); // lueur de la ville
   return e * night;
 }`);
 
