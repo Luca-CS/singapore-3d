@@ -1,0 +1,68 @@
+// Fil de calcul : télécharge une cellule, fabrique sol, bâtiments simples et mobilier ; puis, sur demande, un quart de cellule détaillé.
+import { decodePack } from './pack.js';
+import { Mesh, buffersOf } from './mesh.js';
+import { building, parse, inPoly } from './buildings.js';
+import { ground, structures, props } from './ground.js';
+import { hash, KIND, PROP } from './shared.js';
+import { M } from './mats.js';
+
+let names = [''], base = ''; const cache = new Map();
+const quadOf = (b) => { let x = 0, z = 0; for (const p of b.p) { x += p[0]; z += p[1]; } return (x > 0 ? 1 : 0) + (z > 0 ? 2 : 0); };
+
+async function load(key) {
+  if (cache.has(key)) return cache.get(key);
+  const res = await fetch(`${base}world/c_${key}.bin`); if (!res.ok) throw new Error(`cellule ${key} : ${res.status}`);
+  const c = decodePack(await res.arrayBuffer()); c.b = c.meta.blds.map((r) => { const b = parse(r, names); b.q = quadOf(b); if (b.k === KIND.hdb) b.no = b.name; return b; });
+  // Commerces réels rattachés à leur bâtiment, dans l'ordre de la façade
+  for (const [n, x, y, , s, lv] of c.meta.poi) { if (lv > 1) continue; const px = x / 100, pz = -y / 100; const b = c.b.find((q) => q.k !== KIND.roof && inPoly(px, pz, q.p)); if (b) (b.shops ??= []).push(names[n]); void s; }
+  cache.set(key, c); return c;
+}
+
+function baseOf(c) {
+  // Nature du sol au mètre près (roulage, sons, eau)
+  const surf = new Uint8Array(65536).fill(13), X = c.xy; for (let i = 0; i < c.idx.length; i += 3) { const a = c.idx[i], b = c.idx[i + 1], d = c.idx[i + 2], k = c.ly[a]; const ax = X[a * 2] / 100 + 128, ay = X[a * 2 + 1] / 100 + 128, bx = X[b * 2] / 100 + 128, by = X[b * 2 + 1] / 100 + 128, dx = X[d * 2] / 100 + 128, dy = X[d * 2 + 1] / 100 + 128; const den = (by - dy) * (ax - dx) + (dx - bx) * (ay - dy); if (Math.abs(den) < 1e-6) continue; for (let y = Math.max(0, Math.floor(Math.min(ay, by, dy))); y <= Math.min(255, Math.max(ay, by, dy)); y++) for (let x = Math.max(0, Math.floor(Math.min(ax, bx, dx))); x <= Math.min(255, Math.max(ax, bx, dx)); x++) { const u = ((by - dy) * (x + 0.5 - dx) + (dx - bx) * (y + 0.5 - dy)) / den, v = ((dy - ay) * (x + 0.5 - dx) + (ax - dx) * (y + 0.5 - dy)) / den; if (u >= 0 && v >= 0 && u + v <= 1) surf[y * 256 + x] = k; } }
+  c.onRoad = (x, z) => { const i = Math.floor(x + 128), j = Math.floor(-z + 128); return i >= 0 && j >= 0 && i < 256 && j < 256 && surf[j * 256 + i] <= 1; };
+  const { m: g, water } = ground(c); const st = new Mesh(8192), lamps = []; structures(c, st); props(c, st, lamps);
+  const lod1 = [0, 1, 2, 3].map(() => new Mesh(1024)); const foot = [];
+  for (const b of c.b) { building(lod1[b.q], b, 1, null); if (b.mh < 2.4 && b.k !== KIND.roof) foot.push([b.h, b.p.flat()]); }
+  const sig = []; for (let i = 0; i < c.pr.length; i += 5) if (c.pr[i] === PROP.signal && c.pr[i + 4] !== 1) { const x = c.pr[i + 1] / 100, z = -c.pr[i + 2] / 100, a = c.pr[i + 3] / 1000; sig.push([x + (c.meta.cx + 0.5) * 256, z - (c.meta.cy + 0.5) * 256, a, Math.floor(hash(Math.round(x / 40) * 7 + Math.round(z / 40)) * 255), Math.abs(Math.cos(a)) > 0.7 ? 0 : 128]); }
+  const out = { sig, surf, ground: g.finish(), water, props: st.finish(), lod1: lod1.map((m) => m.finish()), lamps: Float32Array.from(lamps), trees: Int16Array.from(c.tr), parked: Int16Array.from(c.pk), foot, edges: c.meta.edges, urban: c.meta.urban, poi: c.meta.poi.filter((p) => p[4] || /restaurant|cafe|food|attraction|museum|place_of_worship|station|subway/.test(p[3])).slice(0, 80) };
+  return [out, [surf.buffer, ...buffersOf(out.ground), ...buffersOf(out.props), ...out.lod1.flatMap(buffersOf), out.lamps.buffer, out.trees.buffer, out.parked.buffer, ...(water ? [water.pos.buffer, water.idx.buffer] : [])]];
+}
+
+// Enseignes : un atlas par quart de cellule
+const FONTS = ['700 44px "Segoe UI", sans-serif', '800 42px "Trebuchet MS", sans-serif', '700 44px Georgia, serif', '900 42px "Arial Black", sans-serif', '700 42px "Microsoft YaHei", "Segoe UI", sans-serif'];
+const BG = [['#b3261e', '#fff6e0'], ['#f3efe4', '#23292c'], ['#1f4d3f', '#f4e6b8'], ['#e0b02c', '#3a1c10'], ['#22415e', '#ffffff'], ['#2b2b2c', '#f3d9a2'], ['#ffffff', '#b3261e'], ['#7a2f3a', '#f5e9d8']];
+function detailOf(c, q) {
+  const m = new Mesh(60000), sg = new Mesh(256); const W = 1024, RH = 64; let H = 1024; const cv = new OffscreenCanvas(W, H), x = cv.getContext('2d'); let cx = 0, cy = 0, used = false; x.textBaseline = 'middle'; x.textAlign = 'center';
+  const signs = (w, u0, u1, v0, v1, d, text, kind, seed) => {
+    const wd = u1 - u0, ht = v1 - v0; if (wd < 0.4 || ht < 0.15) return; if (!text) { if (kind === 0) w.block(m, u0, u1, v0, v1, 0, d, 0xd8d2c6, M.paint, 170); return; }
+    const pw = Math.min(W, Math.max(96, Math.round((RH * wd) / ht))); if (cx + pw > W) { cx = 0; cy += RH; } if (cy + RH > H) return; used = true;
+    const [bg, fg] = BG[seed % BG.length]; x.save(); x.beginPath(); x.rect(cx, cy, pw, RH); x.clip(); if (kind === 0) { x.fillStyle = bg; x.fillRect(cx, cy, pw, RH); x.fillStyle = fg; x.fillRect(cx, cy + RH - 5, pw, 2); } x.font = FONTS[(seed >> 3) % FONTS.length]; x.fillStyle = kind === 0 ? fg : kind === 1 ? '#f4f1e8' : '#5a4a42'; if (kind === 2) x.font = '800 60px "Segoe UI", sans-serif'; const tw = x.measureText(text).width, k = Math.min(1, (pw - 14) / tw); x.translate(cx + pw / 2, cy + RH / 2 + 2); x.scale(k, 1); if (kind === 1) { x.lineWidth = 7; x.strokeStyle = '#2f3436'; x.strokeText(text, 0, 0); } x.fillText(text, 0, 0); x.restore();
+    if (kind === 0) w.block(m, u0, u1, v0, v1, 0, d, 0x6a6a68, M.paint, 170); w.face(sg, u0, u1, v0, v1, d + 0.012, 0xffffff, M.shopfront, kind, seed, 0, [cx / W, (cy + RH - 1) / H, (cx + pw) / W, (cy + 1) / H]); cx += pw + 2;
+  };
+  for (const b of c.b) if (b.q === q) building(m, b, 0, signs);
+  const out = { mesh: m.finish(), signs: sg.finish(), atlas: used ? cv.transferToImageBitmap() : null };
+  return [out, [...buffersOf(out.mesh), ...buffersOf(out.signs), ...(out.atlas ? [out.atlas] : [])]];
+}
+
+// Ville lointaine : une maille par tuile de 1 km, chaque bâtiment porte le numéro de sa cellule pour s'effacer quand elle est chargée.
+let far = null;
+async function farTile(i, min) {
+  far ??= fetch(`${base}world/far.bin`).then((r) => r.arrayBuffer()).then(decodePack); const f = await far; const [tx, ty] = f.meta.tiles[i], me = f[`m${i}`], vt = f[`v${i}`]; const m = new Mesh(16384); let o = 0; const cells = [];
+  for (let k = 0; k < me.length; k += 8) {
+    const n = me[k + 1], pts = []; let sx = 0, sy = 0; for (let j = 0; j < n; j++) { const x = vt[o + j * 2] / 10, y = vt[o + j * 2 + 1] / 10; pts.push([x, -y]); sx += x; sy += y; } o += n * 2; if (me[k + 4] / 10 < min) continue; const b = { id: me[k + 7], k: me[k], lv: me[k + 2], rs: me[k + 3] === 6 ? 0 : me[k + 3], h: me[k + 4] / 10, mh: me[k + 5] / 10, rh: 0, col: null, rc: null, name: '', fr: 1, p: pts, nb: null, holes: [] };
+    const s = m.n; building(m, b, 1, null); const cell = Math.max(0, Math.min(3, Math.floor((sx / n + 512) / 256))) + 4 * Math.max(0, Math.min(3, Math.floor((sy / n + 512) / 256))); cells.push(s, m.n, cell);
+  }
+  const g = m.finish(); if (!g) return [{ tx, ty, mesh: null }, []]; for (let k = 0; k < cells.length; k += 3) for (let v = cells[k]; v < cells[k + 1]; v++) g.col[v * 4 + 3] = cells[k + 2];
+  return [{ tx, ty, mesh: g }, buffersOf(g)];
+}
+
+self.onmessage = async ({ data }) => {
+  const { id, type } = data; try {
+    let r; if (type === 'init') { names = data.names; base = data.base; return; } if (type === 'drop') { cache.delete(data.key); return; }
+    if (type === 'base') r = baseOf(await load(data.key)); else if (type === 'detail') r = detailOf(await load(data.key), data.q); else if (type === 'farCount') { far ??= fetch(`${base}world/far.bin`).then((q) => q.arrayBuffer()).then(decodePack); r = [(await far).meta.tiles, []]; } else if (type === 'far') r = await farTile(data.i, data.min);
+    self.postMessage({ id, ok: r[0] }, r[1]);
+  } catch (e) { self.postMessage({ id, err: String(e?.stack ?? e) }); }
+};
+void hash;
