@@ -338,7 +338,28 @@ Les tuiles qui quittent la sélection perdent toutes leur collision dans la mêm
 - **Correction** : service direct des fichiers : 60 cellules en 0,13 s au lieu de 11,5 s.
 - **Au passage** : un second commentaire `//` en milieu de ligne, dans `world.js`, désactivait une mesure de temps.
 
+### Images lentes en tournant la tête
+- **Vu** : cinq images de suite entre 30 et 64 ms, toujours au même endroit d'un trajet dans Chinatown.
+- **Cause** : three.js n'envoie un maillage à la carte graphique que la première fois qu'il entre dans le champ. Dans un virage, tous ceux chargés derrière le joueur partaient d'un coup.
+- **Correction** : `web/src/upload.js` envoie les tampons par tranches de 128 Ko dès leur arrivée, puis met la maille en scène. Plus longue image sur ce trajet : 19 ms.
+- **Mesure** : `ride.mjs … "&noshot&prof&lent"` ne profile que les images lentes.
+
+### Routes soulevées par les passerelles piétonnes
+- **Vu** : à Nutmeg Road, une passerelle traversait la chaussée à hauteur du cycliste et la rue faisait des bosses entre des murets.
+- **Cause** : la montée d'un pont se propageait à toutes les voies reliées. Une passerelle piétonne soulevait donc la rue où elle se posait ; ses rampes allaient jusqu'à l'axe de la chaussée.
+- **Correction** : dans `web/pipeline/build-world.mjs`, les hauteurs des routes ne dépendent plus que des ponts routiers. Les chemins se calent ensuite dessus, se posent sur le trottoir, et 284 pieds d'escalier trop proches sont écartés.
+- **Résultat sur l'île** : 930 tronçons de route remis à plat. 27 passerelles frôlent encore une chaussée, sur 5 148.
+
+### Tablier transparent et regards vides
+- **Vu** : le tablier des cuisiniers traversait la chemise ; les yeux des passants étaient de simples rectangles.
+- **Correction** : `web/src/head.js` (crâne sculpté, yeux en volume, chevelure, voile, casque) et tablier posé sur la forme du buste.
+
+### Tours peintes en bleu
+- **Vu** : des immeubles de bureaux en béton bleu vif à Novena.
+- **Cause** : la couleur notée dans OpenStreetMap décrivait le verre, elle était appliquée aux murs.
+- **Correction** : un bleu d'OSM choisit désormais une façade de verre.
+
 ### Limites connues
-- Une image isolée de 50 ms peut encore se produire au tout début d'une partie.
+- Une image isolée de 25 à 40 ms peut encore se produire de temps en temps.
 - Marina South et The Float sont des chantiers dans OpenStreetMap : sol brun.
-- Les intérieurs, les personnages et les voitures sont volontairement simples.
+- Les intérieurs et les voitures sont volontairement simples ; les passants sont détaillés jusqu'à 24 m, simplifiés au-delà.

@@ -63,7 +63,7 @@ const segGrid = new Grid(80);
 for (const r of roads) for (let i = 1; i < r.p.length; i++) segGrid.add(bboxOf([r.p[i - 1], r.p[i]]), [r, r.p[i - 1], r.p[i]]);
 const vkey = (p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
 const verts = new Map();
-for (const r of roads) if (r.c <= 9) r.p.forEach((p, i) => { const k = vkey(p); let v = verts.get(k); if (!v) verts.set(k, (v = { p, adj: [], ground: 0, up: 0, h: 0, g: Infinity })); if (i) { const q = vkey(r.p[i - 1]); const d = dist(p, r.p[i - 1]); v.adj.push([q, d, r]); verts.get(q).adj.push([k, d, r]); } if (!r.bridge && r.c <= 5) v.ground++; });
+for (const r of roads) if (r.c <= 9) r.p.forEach((p, i) => { const k = vkey(p); let v = verts.get(k); if (!v) verts.set(k, (v = { p, adj: [], ground: 0, up: 0, foot: 0, road: false, w: 0 })); if (i) { const q = vkey(r.p[i - 1]); const d = dist(p, r.p[i - 1]); v.adj.push([q, d, r]); verts.get(q).adj.push([k, d, r]); } if (!r.bridge && r.c <= 5) v.ground++; if (r.c <= 6) { v.road = true; v.w = Math.max(v.w, r.w); } });
 let up = 0;
 for (const r of roads) if (r.bridge) {
   let need = false;
@@ -74,23 +74,48 @@ for (const r of roads) if (r.bridge) {
   if (!need) continue;
   up++;
   const H = Math.min(3, r.layer) * 6 - 0.4;
-  for (const p of r.p) { const v = verts.get(vkey(p)); v.up = Math.max(v.up, H); }
+  for (const p of r.p) { const v = verts.get(vkey(p)); if (r.c <= 6) v.up = Math.max(v.up, H); else v.foot = Math.max(v.foot, H); }
 }
-const relax = (init, slopeOf, better, step) => {
+const relax = (init, slopeOf, better, step, on) => {
   const heap = init.slice(); const val = new Map();
   heap.sort((a, b) => better(a[1], b[1]) ? 1 : -1);
   while (heap.length) {
     const [k, h] = heap.pop(); if (val.has(k)) continue; val.set(k, h);
-    for (const [q, d, r] of verts.get(k).adj) { if (val.has(q)) continue; const nh = step(h, d * slopeOf(r)); if (nh === null) continue; let i = heap.length; while (i > 0 && better(heap[i - 1][1], nh)) i--; heap.splice(i, 0, [q, nh]); }
+    for (const [q, d, r] of verts.get(k).adj) { if (val.has(q) || !on(r)) continue; const nh = step(h, d * slopeOf(r)); if (nh === null) continue; let i = heap.length; while (i > 0 && better(heap[i - 1][1], nh)) i--; heap.splice(i, 0, [q, nh]); }
   }
   return val;
 };
 const slope = (r) => (r.steps ? 0.55 : r.c >= 7 ? (r.bridge ? 0.01 : 0.12) : r.bridge ? 0.035 : 0.065);
-const upVal = relax([...verts].filter(([, v]) => v.up > 0).map(([k, v]) => [k, v.up]), slope, (a, b) => a > b, (h, d) => (h - d > 0.05 ? h - d : null));
 const gSlope = (r) => (r.steps ? 0.6 : r.c >= 7 ? 0.35 : 0.1);
-const gVal = relax([...upVal.keys()].filter((k) => { const v = verts.get(k); return !v.up && v.ground >= 3; }).map((k) => [k, 0]), gSlope, (a, b) => a < b, (h, d) => (h + d < 18 ? h + d : null));
-const heightAt = (p) => { const k = vkey(p); const u = upVal.get(k) ?? 0; return Math.min(u, gVal.get(k) ?? Infinity); };
-log(up, 'ponts surélevés,', upVal.size, 'points en hauteur');
+// 1. Les routes : seuls les ponts routiers les soulèvent. Une passerelle piétonne qui touche une rue ne la déforme jamais.
+const car = (r) => r.c <= 6, foot = (r) => r.c >= 7, high = (a, b) => a > b, low = (a, b) => a < b, down = (h, d) => (h - d > 0.05 ? h - d : null), climb = (h, d) => (h + d < 18 ? h + d : null);
+const upVal = relax([...verts].filter(([, v]) => v.up > 0).map(([k, v]) => [k, v.up]), slope, high, down, car);
+const gVal = relax([...upVal.keys()].filter((k) => { const v = verts.get(k); return !v.up && v.ground >= 3; }).map((k) => [k, 0]), gSlope, low, climb, car);
+const roadH = (k) => Math.min(upVal.get(k) ?? 0, gVal.get(k) ?? Infinity);
+// 2. Les chemins : ils descendent de leurs passerelles et rejoignent chaque route à la hauteur de celle-ci.
+const footUp = relax([...verts].map(([k, v]) => [k, v.road ? roadH(k) : v.foot]).filter((q) => q[1] > 0), slope, high, down, foot);
+const footMax = relax([...verts].filter(([, v]) => v.road && v.adj.some((q) => q[2].c >= 7)).map(([k]) => [k, roadH(k)]), gSlope, low, climb, foot);
+const heightAt = (p) => { const k = vkey(p); return verts.get(k)?.road ? roadH(k) : Math.min(footUp.get(k) ?? 0, footMax.get(k) ?? Infinity); };
+log(up, 'ponts surélevés,', upVal.size, 'points de route et', footUp.size, 'de chemin en hauteur');
+
+// Une passerelle se pose sur le trottoir : elle reste à la hauteur de la route sur toute la demi-chaussée, puis monte.
+function landing(p, h) {
+  const P = [], H = []; const put = (i, j) => { const v = verts.get(vkey(p[i])); if (!v?.road || h[j] - h[i] < 0.3) return null; const l = dist(p[i], p[j]), d = Math.min(v.w / 2 + 1.2, l * 0.6); if (l < 1) return null; return [[p[i][0] + ((p[j][0] - p[i][0]) * d) / l, p[i][1] + ((p[j][1] - p[i][1]) * d) / l], h[i]]; };
+  for (let i = 0; i < p.length; i++) { if (i) { const q = put(i, i - 1); if (q) { P.push(q[0]); H.push(q[1]); } } P.push(p[i]); H.push(h[i]); if (i + 1 < p.length) { const q = put(i, i + 1); if (q) { P.push(q[0]); H.push(q[1]); } } }
+  return [P, H];
+}
+
+// Nos chaussées sont parfois plus larges que les vraies : un escalier posé juste au bord y mordrait. Son pied est poussé sur le trottoir.
+let pushed = 0;
+function aside(p, h) {
+  const inRoad = (x, y) => { let b = null; for (const [o, a, c] of segGrid.query([x - 16, y - 16, x + 16, y + 16])) { if (o.c > 5 || o.bridge) continue; const d = segDist(x, y, a, c), k = o.w / 2 - d[0]; if (k > 0.4 && (!b || k > b.k)) b = { k, d, o }; } return b; };
+  const P = p.map((q) => q.slice()); let moved = false;
+  for (let i = 0; i < p.length; i++) {
+    if (h[i] > 3.4 || verts.get(vkey(p[i]))?.road || (h[i] < 0.15 && !(h[i - 1] > 0.3 || h[i + 1] > 0.3))) continue; const b = inRoad(P[i][0], P[i][1]); if (!b || b.d[0] < 0.3) continue;
+    const g = b.k + 1.7, x = P[i][0] + ((P[i][0] - b.d[1]) / b.d[0]) * g, y = P[i][1] + ((P[i][1] - b.d[2]) / b.d[0]) * g; if (g > 9 || inRoad(x, y)) continue; P[i] = [x, y]; moved = true;
+  }
+  if (moved) pushed++; return [moved ? P : p, h];
+}
 
 // Découpage en tronçons entre carrefours.
 const deg = new Map();
@@ -103,14 +128,14 @@ for (const r of roads) {
     const k = vkey(r.p[i]); const last = i === r.p.length - 1;
     const junction = r.c <= 7 && (deg.get(k)?.length ?? 0) > 1;
     if (!last && !junction) continue;
-    const p = r.p.slice(s, i + 1); const h = p.map(heightAt);
-    edges.push({ id: edges.length, r, p, h, el: Math.max(...h) > 0.15, a: nid(vkey(p[0])), b: nid(k), ka: vkey(p[0]), kb: k, name: nameId(r.name) });
+    let p = r.p.slice(s, i + 1), h = p.map(heightAt); if (r.c >= 7 && Math.max(...h) > 0.15) [p, h] = aside(...landing(p, h));
+    edges.push({ id: edges.length, r, p, h, el: Math.max(...h) > 0.15, a: nid(vkey(p[0])), b: nid(k), ka: vkey(r.p[s]), kb: k, name: nameId(r.name) });
     s = i;
   }
 }
 const atNode = new Map();
 for (const e of edges) if (e.r.c <= 6) for (const k of [e.ka, e.kb]) { let l = atNode.get(k); if (!l) atNode.set(k, (l = [])); l.push(e); }
-log(edges.length, 'tronçons');
+log(edges.length, 'tronçons', edges.filter((e) => e.el && e.r.c <= 6).length, 'routiers en hauteur,', edges.filter((e) => e.el && e.r.c >= 7).length, 'piétons en hauteur,', pushed, 'pieds de passerelle écartés');
 
 // ───────────── Nœuds routiers : feux, passages, arrêts ─────────────
 const nodes = await load('nodes');

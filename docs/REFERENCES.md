@@ -7,10 +7,12 @@ Photos libres trouvées sur Wikimedia Commons, regardées pour modeler les bâti
 - Les édifices connus sont dans `web/src/towers.js` et `web/src/landmarks.js` ; les couleurs et habitudes de construction de chaque quartier dans `web/src/quarters.js`.
 - Ce sont des reconstitutions : détails, enseignes et intérieurs restent simplifiés ou imaginés.
 
-175 photos, 61 sujets.
+201 photos, 71 sujets.
 
 | Sujet | Photo | Auteur | Licence |
 |---|---|---|---|
+| altez | [Icon Loft](<https://commons.wikimedia.org/wiki/File:Icon_Loft.JPG>) | Terence Ong | CC BY 2.5 |
+| altez | [The icon](<https://commons.wikimedia.org/wiki/File:The_icon.jpg>) | Nlannuzel | CC BY-SA 3.0 |
 | arab | [KPG - Bussorah Street and Masjid Sultan, Singapore, 2019](<https://commons.wikimedia.org/wiki/File:KPG_-_Bussorah_Street_and_Masjid_Sultan,_Singapore,_2019.jpg>) | Josep M. Gracia | CC BY-SA 4.0 |
 | arab | [Singapore Bussorah Street 02](<https://commons.wikimedia.org/wiki/File:Singapore_Bussorah_Street_02.jpg>) | Zairon | CC BY-SA 4.0 |
 | arab | [Singapore Bussorah Street 14](<https://commons.wikimedia.org/wiki/File:Singapore_Bussorah_Street_14.jpg>) | Zairon | CC BY-SA 4.0 |
@@ -38,6 +40,9 @@ Photos libres trouvées sur Wikimedia Commons, regardées pour modeler les bâti
 | clarke | [Clarke Quay, Singapore (3171104214)](<https://commons.wikimedia.org/wiki/File:Clarke_Quay,_Singapore_(3171104214).jpg>) | William Cho | CC BY-SA 2.0 |
 | clarke | [Clarke Quay, the place to be... (4327549187)](<https://commons.wikimedia.org/wiki/File:Clarke_Quay,_the_place_to_be..._(4327549187).jpg>) | William Cho | CC BY-SA 2.0 |
 | clarke | [Riverside Point, Singapore (3822868472)](<https://commons.wikimedia.org/wiki/File:Riverside_Point,_Singapore_(3822868472).jpg>) | William Cho | CC BY-SA 2.0 |
+| collyer | [Singapore Skyline-01](<https://commons.wikimedia.org/wiki/File:Singapore_Skyline-01.jpg>) | CEphoto, Uwe Aranas | CC BY-SA 3.0 |
+| collyer | [Hitachi Tower and Tung Centre](<https://commons.wikimedia.org/wiki/File:Hitachi_Tower_and_Tung_Centre.JPG>) | Terence Ong | CC BY 2.5 |
+| collyer | [Singapore Marina-Bay-Panorama-02](<https://commons.wikimedia.org/wiki/File:Singapore_Marina-Bay-Panorama-02.jpg>) | CEphoto, Uwe Aranas | CC BY-SA 3.0 |
 | concourse | [2023 Singapore - The Concourse - img 01](<https://commons.wikimedia.org/wiki/File:2023_Singapore_-_The_Concourse_-_img_01.jpg>) | Chainwit. | CC BY 4.0 |
 | concourse | [The Concourse 10, Aug 07](<https://commons.wikimedia.org/wiki/File:The_Concourse_10,_Aug_07.JPG>) | Sengkang | CC BY-SA 3.0 |
 | concourse | [Concourse Singapore2 courtesy copy](<https://commons.wikimedia.org/wiki/File:Concourse_Singapore2_courtesy_copy.jpg>) | Paul Rudolph | Public domain |
@@ -87,6 +92,9 @@ Photos libres trouvées sur Wikimedia Commons, regardées pour modeler les bâti
 | hdb_toa | [Blk 14A, Lorong 7 Toa Payoh](<https://commons.wikimedia.org/wiki/File:Blk_14A,_Lorong_7_Toa_Payoh.jpg>) | SelfDestructible | CC BY-SA 4.0 |
 | hdb_toa | [View from the tallest HDB flat in Singapore](<https://commons.wikimedia.org/wiki/File:View_from_the_tallest_HDB_flat_in_Singapore.jpg>) | William Cho. | CC BY-SA 2.0 |
 | hdb_toa | [Singapore Toa Payoh Bloom - panoramio](<https://commons.wikimedia.org/wiki/File:Singapore_Toa_Payoh_Bloom_-_panoramio.jpg>) | Qingwu Zhou (周庆武) | CC BY-SA 3.0 |
+| hongleong | [Singapore - Raffles Quay 16 - Hong Leong Building IMG 9668](<https://commons.wikimedia.org/wiki/File:Singapore_-_Raffles_Quay_16_-_Hong_Leong_Building_IMG_9668.jpg>) | Bjoertvedt | CC BY-SA 4.0 |
+| hongleong | [Singapore - Raffles Quay 16 - Hong Leong Building IMG 9669](<https://commons.wikimedia.org/wiki/File:Singapore_-_Raffles_Quay_16_-_Hong_Leong_Building_IMG_9669.jpg>) | Bjoertvedt | CC BY-SA 4.0 |
+| hongleong | [Hong Leong Building 20250904](<https://commons.wikimedia.org/wiki/File:Hong_Leong_Building_20250904.jpg>) | DvTor8303 | CC0 |
 | interlace | [The Interlace, seen from Alexandra Road (2025) - img 04](<https://commons.wikimedia.org/wiki/File:The_Interlace,_seen_from_Alexandra_Road_(2025)_-_img_04.jpg>) | Chainwit. | CC BY 4.0 |
 | interlace | [The Interlace, seen from Alexandra Road (2025) - img 05](<https://commons.wikimedia.org/wiki/File:The_Interlace,_seen_from_Alexandra_Road_(2025)_-_img_05.jpg>) | Chainwit. | CC BY 4.0 |
 | laupasat | [Lau Pa Sat 10-08-2025(6)](<https://commons.wikimedia.org/wiki/File:Lau_Pa_Sat_10-08-2025(6).jpg>) | LN9267 | CC BY-SA 4.0 |
@@ -100,6 +108,10 @@ Photos libres trouvées sur Wikimedia Commons, regardées pour modeler les bâti
 | ngeeann | [Ngee Ann City 7](<https://commons.wikimedia.org/wiki/File:Ngee_Ann_City_7.JPG>) | Terence Ong | CC BY 2.5 |
 | nlb | [Bibliothèque Nationale de Singapour](<https://commons.wikimedia.org/wiki/File:Biblioth%C3%A8que_Nationale_de_Singapour.jpg>) | ArnoBOUJIKA | CC0 |
 | nlb | [National Library, Singapore 3](<https://commons.wikimedia.org/wiki/File:National_Library,_Singapore_3.JPG>) | Terence Ong | CC BY 2.5 |
+| novena | [Novena Square 4](<https://commons.wikimedia.org/wiki/File:Novena_Square_4.JPG>) | Terence Ong | CC BY 2.5 |
+| novena | [Novena Square](<https://commons.wikimedia.org/wiki/File:Novena_Square.JPG>) | Terence Ong | CC BY 2.5 |
+| novena | [Novena Square 2, Aug 06](<https://commons.wikimedia.org/wiki/File:Novena_Square_2,_Aug_06.JPG>) | No machine-readable author provided. Sengkang~commonswiki assumed (based on copy | Public domain |
+| ntuc | [The Sail @ Marina Bay, One Marina Boulevard, Ocean Financial Centre and OUE Bayfront, Singapore - 20121015](<https://commons.wikimedia.org/wiki/File:The_Sail_@_Marina_Bay,_One_Marina_Boulevard,_Ocean_Financial_Centre_and_OUE_Bayfront,_Singapore_-_20121015.jpg>) | Nicolas Lannuzel. | CC BY-SA 2.0 |
 | oasia | [Oasia Hotel Downtown, Singapore - Facade A (2019)](<https://commons.wikimedia.org/wiki/File:Oasia_Hotel_Downtown,_Singapore_-_Facade_A_(2019).jpg>) | 100pss | CC BY-SA 4.0 |
 | oasia | [Oasia Hotel Singapore](<https://commons.wikimedia.org/wiki/File:Oasia_Hotel_Singapore.jpg>) | Orderinchaos | CC BY-SA 4.0 |
 | oasia | [Singapore - Oasia Downtown Hotel IMG 9643](<https://commons.wikimedia.org/wiki/File:Singapore_-_Oasia_Downtown_Hotel_IMG_9643.jpg>) | Bjoertvedt | CC BY-SA 4.0 |
@@ -109,11 +121,17 @@ Photos libres trouvées sur Wikimedia Commons, regardées pour modeler les bâti
 | ocean | [Topping out of Ocean Financial Centre, Singapore - 20101124](<https://commons.wikimedia.org/wiki/File:Topping_out_of_Ocean_Financial_Centre,_Singapore_-_20101124.jpg>) | Merlion444. | Public domain |
 | ocean | [Ocean Financial Centre 11Jul2026](<https://commons.wikimedia.org/wiki/File:Ocean_Financial_Centre_11Jul2026.jpg>) | RFNirmala | CC BY 4.0 |
 | ocean | [Singapore Soul (2011) by Jaume Plensa, Ocean Financial Centre, Singapore - 20140609](<https://commons.wikimedia.org/wiki/File:Singapore_Soul_(2011)_by_Jaume_Plensa,_Ocean_Financial_Centre,_Singapore_-_20140609.jpg>) | Balurbala. | CC BY-SA 3.0 |
+| onegeorge | [One George Street](<https://commons.wikimedia.org/wiki/File:One_George_Street.jpg>) | No machine-readable author provided. Huaiwei assumed (based on copyright claims) | Public domain |
+| onegeorge | [Singapore Marina-Bay-Panorama-02](<https://commons.wikimedia.org/wiki/File:Singapore_Marina-Bay-Panorama-02.jpg>) | CEphoto, Uwe Aranas | CC BY-SA 3.0 |
+| onegeorge | [OCBC Centre, Pickering Operations Complex and One George Street](<https://commons.wikimedia.org/wiki/File:OCBC_Centre,_Pickering_Operations_Complex_and_One_George_Street.JPG>) | Terence Ong | CC BY 2.5 |
 | orp | [OUB Centre 4](<https://commons.wikimedia.org/wiki/File:OUB_Centre_4.JPG>) | Terence Ong | CC BY 2.5 |
 | orp | [OUB Centre Skyward](<https://commons.wikimedia.org/wiki/File:OUB_Centre_Skyward.JPG>) | SpLoT | CC BY 2.5 |
 | orp | [UOBnOUB](<https://commons.wikimedia.org/wiki/File:UOBnOUB.JPG>) | No machine-readable author provided. Terence assumed (based on copyright claims) | CC BY 2.5 |
 | orq | [One Raffles Quay 4](<https://commons.wikimedia.org/wiki/File:One_Raffles_Quay_4.JPG>) | Terence Ong | CC BY 2.5 |
 | orq | [One Raffles Quay 11Jul2026](<https://commons.wikimedia.org/wiki/File:One_Raffles_Quay_11Jul2026.jpg>) | RFNirmala | CC BY 4.0 |
+| ouedowntown | [Singapore - Shenton Way IMG 9650](<https://commons.wikimedia.org/wiki/File:Singapore_-_Shenton_Way_IMG_9650.jpg>) | Bjoertvedt | CC BY-SA 4.0 |
+| ouedowntown | [OUE Tower 1](<https://commons.wikimedia.org/wiki/File:OUE_Tower_1.jpg>) | Bjoertvedt | CC BY-SA 4.0 |
+| ouedowntown | [DBS Tower Two](<https://commons.wikimedia.org/wiki/File:DBS_Tower_Two.JPG>) | Terence Ong | CC BY 2.5 |
 | parkroyal | [Parkroyal on Pickering viewed from Hong Lim Park, Singapore - 20121013](<https://commons.wikimedia.org/wiki/File:Parkroyal_on_Pickering_viewed_from_Hong_Lim_Park,_Singapore_-_20121013.jpg>) | Nicolas Lannuzel. | CC BY-SA 2.0 |
 | parkroyal | [Parkroyal Collection Pickering Jan 2025](<https://commons.wikimedia.org/wiki/File:Parkroyal_Collection_Pickering_Jan_2025.jpg>) | Tony Makepeace | CC BY 2.0 |
 | parkroyal | [Parkroyal on Pickering, Singapore - 20130327-08](<https://commons.wikimedia.org/wiki/File:Parkroyal_on_Pickering,_Singapore_-_20130327-08.jpg>) | Smuconlaw. | CC BY-SA 3.0 |
@@ -136,9 +154,11 @@ Photos libres trouvées sur Wikimedia Commons, regardées pour modeler les bâti
 | sail | [Marina Bay Financial Centre, Asia Square, The Sail @ Marina Bay, and One Raffles Quay, Singapore - 20140819](<https://commons.wikimedia.org/wiki/File:Marina_Bay_Financial_Centre,_Asia_Square,_The_Sail_@_Marina_Bay,_and_One_Raffles_Quay,_Singapore_-_20140819.jpg>) | Balurbala. | CC BY-SA 3.0 |
 | sail | [Singapore Central Business District viewed from Marina Bay Sands 1](<https://commons.wikimedia.org/wiki/File:Singapore_Central_Business_District_viewed_from_Marina_Bay_Sands_1.jpg>) | Zairon | CC BY-SA 4.0 |
 | sail | [Singapore Marina Bay viewed from Marina Bay Sands 1](<https://commons.wikimedia.org/wiki/File:Singapore_Marina_Bay_viewed_from_Marina_Bay_Sands_1.jpg>) | Zairon | CC BY-SA 4.0 |
+| sgx | [SGX Centre Two](<https://commons.wikimedia.org/wiki/File:SGX_Centre_Two.JPG>) | Terence Ong. | CC BY 2.5 |
+| sgx | [SGX Centre, Singapore - 20121015](<https://commons.wikimedia.org/wiki/File:SGX_Centre,_Singapore_-_20121015.jpg>) | Nicolas Lannuzel. | CC BY-SA 2.0 |
 | shop_any | [Conservation Shophouses (1)](<https://commons.wikimedia.org/wiki/File:Conservation_Shophouses_(1).jpg>) | Choo Yut Shing | CC BY 2.0 |
 | shop_any | [Katebranch - 17](<https://commons.wikimedia.org/wiki/File:Katebranch_-_17.jpg>) | Kate Branch | CC BY-SA 4.0 |
-| shop_any | [BlueHeaven001](<https://commons.wikimedia.org/wiki/File:BlueHeaven001.jpg>) | Groyn88 at Wikipedia | CC BY-SA 3.0 |
+| shop_any | [BlueHeaven001](<https://commons.wikimedia.org/wiki/File:BlueHeaven001.jpg>) | Groyn88 at  Wikipedia | CC BY-SA 3.0 |
 | shop_any | [Niven Road looking north - 2022-08-14](<https://commons.wikimedia.org/wiki/File:Niven_Road_looking_north_-_2022-08-14.jpg>) | Wzhkevin | CC BY-SA 4.0 |
 | shop_any | [2011-12-17 Singapore 08](<https://commons.wikimedia.org/wiki/File:2011-12-17_Singapore_08.JPG>) | Gareth Wyn Jones | CC BY-SA 4.0 |
 | shop_any | [Edificio en Jalan Besar, 115, Singapur, 2023-08-17, DD 10](<https://commons.wikimedia.org/wiki/File:Edificio_en_Jalan_Besar,_115,_Singapur,_2023-08-17,_DD_10.jpg>) | Diego Delso | CC BY-SA 4.0 |
@@ -184,5 +204,11 @@ Photos libres trouvées sur Wikimedia Commons, regardées pour modeler les bâti
 | uob | [シンガポール金融街 - panoramio - mayatomo](<https://commons.wikimedia.org/wiki/File:%E3%82%B7%E3%83%B3%E3%82%AC%E3%83%9D%E3%83%BC%E3%83%AB%E9%87%91%E8%9E%8D%E8%A1%97_-_panoramio_-_mayatomo.jpg>) | mayatomo | CC BY-SA 3.0 |
 | uob | [UOB Plaza One 4](<https://commons.wikimedia.org/wiki/File:UOB_Plaza_One_4.JPG>) | Terence Ong | CC BY 2.5 |
 | uob | [Prayer hall of Moulana Mosque at UOB Plaza](<https://commons.wikimedia.org/wiki/File:Prayer_hall_of_Moulana_Mosque_at_UOB_Plaza.jpg>) | M. Adrian Jurhami | CC BY 4.0 |
+| vshenton | [Singapore - Shenton Way IMG 9650](<https://commons.wikimedia.org/wiki/File:Singapore_-_Shenton_Way_IMG_9650.jpg>) | Bjoertvedt | CC BY-SA 4.0 |
+| vshenton | [Singapore - Shenton Way - V on Shenton apartment building IMG 9658](<https://commons.wikimedia.org/wiki/File:Singapore_-_Shenton_Way_-_V_on_Shenton_apartment_building_IMG_9658.jpg>) | Bjoertvedt | CC BY-SA 4.0 |
+| vshenton | [Singapore - Shenton Way - V on Shenton apartment building IMG 9655](<https://commons.wikimedia.org/wiki/File:Singapore_-_Shenton_Way_-_V_on_Shenton_apartment_building_IMG_9655.jpg>) | Bjoertvedt | CC BY-SA 4.0 |
 | wheelock | [View from the bottom of the conical glass structure](<https://commons.wikimedia.org/wiki/File:View_from_the_bottom_of_the_conical_glass_structure.jpg>) | Elite 1000 | CC BY-SA 4.0 |
 | wheelock | [Wheelock Place 2](<https://commons.wikimedia.org/wiki/File:Wheelock_Place_2.JPG>) | Terence Ong | CC BY 2.5 |
+| wisma | [WISMA ATRIA at night](<https://commons.wikimedia.org/wiki/File:WISMA_ATRIA_at_night.jpg>) | Sanko | CC BY-SA 3.0 |
+| wisma | [Christmas in Singapore, Orchard Road, 112006](<https://commons.wikimedia.org/wiki/File:Christmas_in_Singapore,_Orchard_Road,_112006.JPG>) | No machine-readable author provided. Terence assumed (based on copyright claims) | CC BY 2.5 |
+| wisma | [Wisma Atria 8](<https://commons.wikimedia.org/wiki/File:Wisma_Atria_8.JPG>) | Terence Ong | CC BY 2.5 |

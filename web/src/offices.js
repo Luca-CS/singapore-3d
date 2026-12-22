@@ -49,7 +49,9 @@ const thin = (p) => { const o = p.filter((a, i) => { const b = p[(i + p.length -
 
 /** S : tirage propre au bâtiment ; home : immeuble d'habitation */
 export function dressOf(S, home, col, low = 0) {
-  const L = low === 2 ? GALERIES : low ? BAS : home ? RESIDENCES : BUREAUX, r = (i) => S(200 + i), q = (a, i) => a[Math.min(a.length - 1, Math.floor(S(210 + i) * a.length))]; const o = L[Math.min(L.length - 1, Math.floor(S(70) * L.length))](r, q);
+  const L = low === 2 ? GALERIES : low ? BAS : home ? RESIDENCES : BUREAUX, r = (i) => S(200 + i), q = (a, i) => a[Math.min(a.length - 1, Math.floor(S(210 + i) * a.length))];
+  if (L === BUREAUX && col !== null && col !== undefined && (col & 255) > ((col >> 16) & 255) + 18) { const o = BUREAUX[[2, 3, 7, 8, 11][Math.min(4, Math.floor(S(70) * 5))]](r, q); o.g = tone(col, 0.95); if (!o.fin && !o.rib) o.c = o.g; return o; } // un bleu d'OSM décrit le verre, jamais un mur peint
+  const o = L[Math.min(L.length - 1, Math.floor(S(70) * L.length))](r, q);
   if (col !== null && col !== undefined) { if (o.st !== undefined && !(((col >> 8) & 255) < 90)) o.c = col; else if (o.g !== undefined) o.g = tone(col, 0.82); } // couleur connue d'OSM
   return o;
 }

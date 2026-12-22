@@ -17,7 +17,7 @@
 | Monuments | 13, modélisés à la main dans `web/src/landmarks.js` sur leurs emprises OpenStreetMap |
 | Édifices connus | tours du centre, églises, hôtels et musées remodelés dans `web/src/towers.js` d'après des photos libres, créditées dans `docs/REFERENCES.md` |
 | Quartiers | couleurs, volets, ornements et programmes HDB propres à chaque quartier dans `web/src/quarters.js` |
-| Vie au sol | passants articulés, clients attablés, vendeurs, livreurs, boutiques typées et vitrines animées (`people.js`, `street.js`) |
+| Vie au sol | passants articulés, clients attablés, vendeurs, livreurs, visages modelés, boutiques typées, vitrines animées, rideaux et étals qui suivent les heures d'ouverture (`people.js`, `head.js`, `street.js`, `hours.js`) |
 | Lumière | cycle jour et nuit, 3 cascades d'ombre, occlusion ambiante, miroir d'eau, lampadaires, pluie |
 | Textures | calculées par `web/pipeline/build-textures.mjs`, aucune photo |
 
