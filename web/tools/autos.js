@@ -1,0 +1,4 @@
+// Revue des véhicules, à passer à shot.mjs : rangée en biais devant la caméra. window.__autos = liste de types
+const g = window.__sg, L = g.life, c = g.E.camera; const D = new g.THREE.Vector3(); c.getWorldDirection(D); D.y = 0; D.normalize(); const R = [-D.z, D.x]; const T = window.__autos ?? ['sedan', 'suv', 'hatch', 'taxi', 'van']; const C = [[0.35, 0.02, 0.02], [0.8, 0.8, 0.79], [0.02, 0.07, 0.22], [0, 0.13, 0.55], [0.32, 0.34, 0.36]];
+L.update = function (pos, dt) { for (const k in this.cars) for (const b of this.cars[k]) b.n = 0; T.forEach((t, i) => { const u = (i - (T.length - 1) / 2) * 2.7, f = 5.4 + (i % 2) * 1.2, x = c.position.x + D.x * f + R[0] * u, z = c.position.z + D.z * f + R[1] * u, a = Math.atan2(D.z, -D.x) + (i % 2 ? Math.PI + 0.5 : 0.55); this.cars[t][0].add(x, 0, z, a, x, z, a, ...C[i % 5], 0.2); }); for (const k in this.cars) for (const b of this.cars[k]) b.flush(); };
+await new Promise((r) => setTimeout(r, 900));

@@ -24,7 +24,7 @@ export class Cascades extends ShadowBaseNode {
       const inside = (it) => { const v = positionWorld.sub(it.center); return max(abs(v.dot(this.lx)), abs(v.dot(this.ly))).div(it.c.r).add(ign).lessThan(0.97); };
       const [a, b, c] = this.items;
       If(inside(a), () => { ret.assign(a.node); }).ElseIf(inside(b), () => { ret.assign(b.node); }).ElseIf(inside(c), () => { ret.assign(c.node); });
-      return vec3(ret);
+      return vec3(this.veil ? ret.mul(this.veil(positionWorld)) : ret);
     })();
   }
   updateBefore(frame) {

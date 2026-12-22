@@ -95,14 +95,14 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
   let Vt = vec3<f32>(dot(V, T), dot(V, B), max(dot(V, N), 0.08));
   if (id < 18) {
     let k = 1.0 / TSZ[id]; let p = uv * k; let a = textureSampleGrad(tA, sA, p, id, dx * k, dy * k); let n = textureSampleGrad(tN, sN, p, id, dx * k, dy * k);
-    let av = textureSampleLevel(tA, sA, p, id, 9.0).rgb; let ff = max(smoothstep(18.0, 140.0, dist) * select(0.9, 0.55, flag == 2), select(0.0, 0.5, id == 9)); alb = mix(a.rgb, av, ff) * base; rough = a.a; var nx = n.xy * 2.0 - 1.0; ao = n.a;
+    let av = textureSampleLevel(tA, sA, p, id, 9.0).rgb; var cal = vec3<f32>(1.0); /* albédos ramenés à des valeurs mesurées : bitume usé, gazon, béton patiné */ if (id == 0) { cal = vec3<f32>(1.5, 1.41, 1.32); } else if (id == 5) { cal = vec3<f32>(0.74, 0.6, 1.0); } else if (id == 11) { cal = vec3<f32>(0.8); } else if (id == 15) { cal = vec3<f32>(0.82); } let ff = max(smoothstep(18.0, 140.0, dist) * select(0.9, 0.55, flag == 2), select(0.0, 0.5, id == 9)); alb = mix(a.rgb, av, ff) * base; rough = a.a; var nx = n.xy * 2.0 - 1.0; ao = n.a;
     if (flag == 2) { // sols : une deuxième échelle casse la répétition, une troisième salit
       let q = vec2<f32>(p.y * 0.31 - p.x * 0.17, p.x * 0.31 + p.y * 0.17); let a2 = textureSampleGrad(tA, sA, q, id, dx * k * 0.35, dy * k * 0.35).rgb; let g = vn(wp.xz * 0.11) * 0.65 + vn(wp.xz * 0.47) * 0.35;
       if (id == 0 || id == 1 || id == 5 || id == 6 || id == 7) { alb = mix(alb, mix(a2, av, ff) * base, 0.45); }
       alb *= 0.84 + 0.3 * g; if (id == 0) { alb *= 0.92 + 0.16 * vn(wp.xz * 0.03); rough -= 0.1 * g; }
-      let pud = smoothstep(0.3, 0.5, vn(wp.xz * 0.21) * 0.7 + vn(wp.xz * 0.9) * 0.3 - n.b * 0.25) * wet; alb *= 1.0 - 0.42 * wet; rough = mix(mix(rough, 0.3, wet), 0.04, pud); nx *= 1.0 - 0.95 * pud; mir = vec4<f32>(vec3<f32>(0.022), wet * mix(0.45, 1.0, pud));
+      let pud = smoothstep(0.3, 0.5, vn(wp.xz * 0.21) * 0.7 + vn(wp.xz * 0.9) * 0.3 - n.b * 0.25) * wet; alb *= 1.0 - 0.42 * wet; rough = mix(mix(rough, 0.3, wet), 0.04, pud); alb *= cal; nx *= 1.0 - 0.95 * pud; mir = vec4<f32>(vec3<f32>(0.022), wet * mix(0.45, 1.0, pud));
     }
-    nor = normalize(N + (T * nx.x + B * nx.y) * select(1.0, 0.7, id == 9));
+    if (flag != 2) { alb *= cal; } nor = normalize(N + (T * nx.x + B * nx.y) * select(1.0, 0.7, id == 9));
   } else if (id == ${M.facade}) {
     let s = STY[sty]; let z = STZ[sty]; let cell = floor(uv); let q = uv - cell; let r = h21(cell + vec2<f32>(seed * 1.31, seed * 0.77)); let k = 1.0 / TSZ[9]; let m = uv * s.xy;
     let a = textureSampleGrad(tA, sA, m * k, 9, dx * s.xy * k, dy * s.xy * k); let wallc = mix(a.rgb, textureSampleLevel(tA, sA, m * k, 9, 9.0).rgb, max(smoothstep(18.0, 140.0, dist) * 0.9, 0.5)) * base; let far = smoothstep(0.35, 1.1, max(fw.x, fw.y));
@@ -116,6 +116,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
     if (z.z == 5.0 && fract(cell.x * 0.5) < 0.4) { let r2 = band(q.y, 0.0, 0.34, fw.y); glass = mix(glass, vec3<f32>(0.2, 0.27, 0.28), r2 * 0.7); }
     var c = mix(wallc, wallc * 0.55, w * (1.0 - w2)); c = mix(c, glass, pane); let cov = min(1.0, s.z) * min(1.0, s.w); var mean = mix(wallc, glass, cov * 0.92);
     if (z.z == 8.0) { let run = floor((cell.y + floor(h11(cell.x * 3.7 + seed) * 4.0)) / 2.0); let k = h21(vec2<f32>(cell.x + seed, run)); let blue = vec3<f32>(0.13, 0.2, 0.36); if (k < 0.36) { c = wallc; } else if (k < 0.5) { c = mix(wallc, blue, rect(q, vec2<f32>(0.04, -1.0), vec2<f32>(0.96, 2.0), fw)); } mean = wallc * 0.55 + blue * 0.14 + glass * 0.31; }
+    if (z.z != 1.0 && z.z != 3.0 && s.w < 1.0) { let v = clamp((lo.y - q.y) / max(lo.y, 0.02), 0.0, 1.0); let dr = step(q.y, lo.y) * band(q.x, lo.x - 0.03, hi.x + 0.03, fw.x) * (1.0 - v) * smoothstep(0.35, 0.8, vn(vec2<f32>(m.x * 6.0, cell.y * 3.0 + seed))); c *= 1.0 - 0.3 * dr * (1.0 - far); } /* coulures sous les appuis */
     c *= 1.0 - 0.16 * band(q.y, 0.0, 0.05, fw.y) * (1.0 - far); alb = mix(c, mean, far); let g = mix(pane, cov, far); rough = mix(a.a, gr, g); metal = gm * g; let warm = mix(vec3<f32>(1.0, 0.66, 0.34), vec3<f32>(0.85, 0.92, 1.0), step(0.68, h11(r * 23.0))); em = warm * lit * mix(pane, cov, far) * 1.6;
     let jit = (vec2<f32>(h11(r * 7.0), h11(r * 11.0)) - 0.5) * 0.03 * g * (1.0 - far); nor = normalize(N + T * jit.x + B * jit.y); ao = 1.0 - 0.25 * w * (1.0 - far); if (z.z != 1.0 && z.z != 3.0 && z.z != 4.0) { mir = vec4<f32>(vec3<f32>(0.055) + metal * 0.12, g * 0.9); metal = 0.0; }
   } else if (id == ${M.curtain}) {
@@ -124,7 +125,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
     var g = mix(g0 * mix(0.9, 1.12, r), g0 * 0.55, mix(sp, spH, far)); g = mix(g, vec3<f32>(0.42, 0.44, 0.45) * mix(0.5, 1.2, v3), mix(mul, 0.09, far)); alb = g; metal = mix(0.82, 0.4, mix(mul, 0.09, far)); rough = 0.09 + 0.1 * v3 + 0.12 * far;
     var veil = 0.0;
     if (sty >= 40) { let ff2 = smoothstep(0.3, 1.0, fw.x); let ffy = smoothstep(0.3, 1.0, fw.y);
-      if (sty == 40) { let gx = floor(uv.x / 3.0 + h11(cell.y * 0.71 + seed) * 3.0); let on = step(h21(vec2<f32>(gx, cell.y) + seed), 0.42); veil = mix(mix(on, 0.42, smoothstep(0.3, 1.0, fw.x / 3.0)) * band(q.y, 0.64, 0.98, fw.y), 0.14, ffy); alb = mix(alb, vec3<f32>(0.66, 0.7, 0.72), veil); }
+      if (sty == 40) { let gx = floor(uv.x / 3.0 + h11(cell.y * 0.71 + seed) * 3.0); let on = step(h21(vec2<f32>(gx, cell.y) + seed), 0.42); veil = mix(mix(on, 0.42, smoothstep(0.3, 1.0, fw.x / 3.0)) * band(q.y, 0.64, 0.98, fw.y), 0.14, ffy); alb = mix(alb, vec3<f32>(0.34, 0.36, 0.37), veil); }
       else if (sty == 41) { veil = mix(1.0 - band(q.x, 0.09, 0.91, fw.x), 0.18, ff2); alb = mix(alb, select(vec3<f32>(0.68, 0.7, 0.69), vec3<f32>(0.3, 0.32, 0.33), flag == 2), veil); }
       else if (sty == 42) { let p6 = vec2<f32>(uv.x, uv.y * 0.95); let s6 = vec2<f32>(1.0, 1.732); let a6 = fract(p6 / s6) * s6 - s6 * 0.5; let b6 = fract((p6 - s6 * 0.5) / s6) * s6 - s6 * 0.5; let o6 = abs(select(b6, a6, dot(a6, a6) < dot(b6, b6))); let e6 = max(o6.x, dot(o6, s6 * 0.5)); let w6 = max(fw.x, fw.y); veil = mix(clamp((e6 - 0.37) / max(w6, 0.001) + 0.5, 0.0, 1.0), 0.45, smoothstep(0.35, 1.1, w6)); alb = mix(alb * 0.6, vec3<f32>(0.34, 0.35, 0.36), veil); }
       else if (sty == 43) { let on = step(h21(vec2<f32>(floor(uv.x / 4.0), cell.y) + seed), 0.4); let gr2 = mix(vec3<f32>(0.05, 0.12, 0.03), vec3<f32>(0.16, 0.26, 0.07), vn(uv * vec2<f32>(7.0, 15.0))); veil = on * band(q.y, 0.0, 0.62, fw.y) * smoothstep(0.25, 0.6, vn(uv * vec2<f32>(2.0, 5.0)) + 0.3 * (0.6 - q.y)) * 0.85; veil = mix(veil, 0.16, max(smoothstep(0.3, 1.0, fw.x / 4.0), ffy)); alb = mix(alb, gr2, veil); }
@@ -169,7 +170,8 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
   else if (id == ${M.dark}) { alb = base * 0.14 * (0.6 + 0.4 * uv.y / 3.0); rough = 1.0; em = vec3<f32>(0.75, 0.9, 1.0) * night * 0.07; }
   else { rough = select(0.7, f32(sty) / 255.0, sty > 0); }
   // Salissures : pied de mur humide et coulures, seulement sur les murs
-  if (abs(N.y) < 0.3 && id != ${M.curtain} && id != ${M.light} && id != ${M.screen}) { let g = vn(vec2<f32>(dot(wp, T), wp.y) * vec2<f32>(1.6, 0.5)); alb *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.9 + g, wp.y)) * step(0.0, wp.y); }
+  if (abs(N.y) < 0.3 && id != ${M.curtain} && id != ${M.light} && id != ${M.screen}) { let g = vn(vec2<f32>(dot(wp, T), wp.y) * vec2<f32>(1.6, 0.5)); alb *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.9 + g, wp.y)) * step(0.0, wp.y);
+    if (id == ${M.facade} || id < 18 || id == ${M.paint}) { /* climat tropical : traînées de pluie et voile grisâtre, jamais deux pans identiques */ let hz = dot(wp, T); let nf = 1.0 - smoothstep(60.0, 220.0, dist); let big = vn(vec2<f32>(hz * 0.19 + seed, wp.y * 0.13)); let st = vn(vec2<f32>(hz * 2.7 + seed * 3.0, wp.y * 0.15)) * 0.62 + vn(vec2<f32>(hz * 8.0, wp.y * 0.45)) * 0.38; let dirt = mix(0.12, smoothstep(0.46, 0.86, st * 0.72 + big * 0.42), nf); alb *= mix(vec3<f32>(1.0), vec3<f32>(0.66, 0.645, 0.58), dirt * 0.55) * (0.9 + 0.16 * big); rough = min(1.0, rough + 0.1 * dirt); } }
   // Relief filtré au loin, pour ne pas scintiller
   nor = normalize(mix(nor, N, smoothstep(60.0, 260.0, dist))); if (id < 18) { rough = mix(rough, max(rough, 0.75), smoothstep(40.0, 200.0, dist) * (1.0 - wet)); }
   return mat4x4<f32>(vec4<f32>(max(alb, vec3<f32>(0.0)), clamp(rough, 0.03, 1.0)), vec4<f32>(nor, metal), vec4<f32>(em, ao), mir);
@@ -187,20 +189,28 @@ fn lampLight(g: texture_2d<f32>, wp: vec3<f32>, n: vec3<f32>, org: vec2<f32>, ni
 }`);
 
 export const skyFn = wgslFn(`
-fn skyColor(dir: vec3<f32>, sun: vec3<f32>, zen: vec3<f32>, hor: vec3<f32>, glow: vec3<f32>, disc: f32) -> vec3<f32> {
+fn skyColor(dir: vec3<f32>, sun: vec3<f32>, zen: vec3<f32>, hor0: vec3<f32>, anti: vec3<f32>, glow: vec3<f32>, disc: f32) -> vec3<f32> {
+  let az = dot(normalize(dir.xz + vec2<f32>(1e-5, 0.0)), normalize(sun.xz + vec2<f32>(1e-5, 0.0))); let hor = mix(anti, hor0, smoothstep(-0.75, 0.95, az)); /* horizon chaud du côté du soleil seulement */
   let y = max(dir.y, 0.0); let t = pow(1.0 - y, 3.2); var c = mix(zen, hor, t); let m = max(dot(dir, sun), 0.0);
   c += glow * (pow(m, 5.0) * 0.16 * (0.35 + t) + pow(m, 60.0) * 0.35 + pow(m, 900.0) * 1.2); c += glow * disc * smoothstep(0.99994, 0.999975, m) * 60.0;
   return c;
 }`);
 
 export const cloudFn = wgslFn(`
-fn cloudLayer(tx: texture_2d<f32>, sm: sampler, dir: vec3<f32>, sun: vec3<f32>, base: vec3<f32>, lit: vec3<f32>, shade: vec3<f32>, time: f32, cover: f32) -> vec3<f32> {
+fn cloudLayer(tx: texture_2d<f32>, sm: sampler, dir: vec3<f32>, sun: vec3<f32>, base: vec3<f32>, lit: vec3<f32>, shade: vec3<f32>, time: f32, cover: f32, cam: vec2<f32>) -> vec3<f32> {
   if (dir.y < 0.015) { return base; }
-  let p = dir.xz / (dir.y + 0.09); let w = vec2<f32>(time * 0.0011, time * 0.0004); let q = p * 0.055 + w;
+  let p = dir.xz / (dir.y + 0.09) + cam; let w = vec2<f32>(time * 0.0011, time * 0.0004); let q = p * 0.055 + w;
   let n = textureSampleLevel(tx, sm, q, 0.0); let n2 = textureSampleLevel(tx, sm, q * 3.7 + w * 1.7, 0.0); let n3 = textureSampleLevel(tx, sm, q * 13.0, 0.0);
   let d = n.r * 0.62 + n2.g * 0.27 + n3.b * 0.11; let e = 1.0 - cover; let a = smoothstep(e, e + 0.13, d);
   let s = sun.xz / max(sun.y + 0.35, 0.3) * 0.0055; let dn = textureSampleLevel(tx, sm, q + s, 0.0).r * 0.62 + textureSampleLevel(tx, sm, (q + s) * 3.7 + w * 1.7, 0.0).g * 0.27 + n3.b * 0.11;
   let l = clamp(1.0 - (dn - e) * 3.6, 0.0, 1.0) * 0.75 + 0.25 * (1.0 - smoothstep(e, e + 0.3, d)); let rim = pow(max(dot(dir, sun), 0.0), 8.0) * (1.0 - a) * 0.8; var c = mix(shade, lit, l) * (1.0 + rim);
   let ci = smoothstep(0.52, 0.9, textureSampleLevel(tx, sm, p * vec2<f32>(0.02, 0.05) + w * 0.6 + 0.37, 0.0).g) * 0.22; var o = mix(base, lit, ci);
   let hz = smoothstep(0.015, 0.16, dir.y); return mix(o, c, a * hz);
+}`);
+
+/** Ombre des nuages au sol : même couche que le ciel, vue depuis le point éclairé dans la direction du soleil (plafond à 1 500 m). */
+export const cloudShade = wgslFn(`
+fn cloudShade(tx: texture_2d<f32>, sm: sampler, wp: vec3<f32>, sun: vec3<f32>, time: f32, cover: f32, night: f32) -> f32 {
+  let p = sun.xz / (max(sun.y, 0.05) + 0.09) + wp.xz / 1500.0; let w = vec2<f32>(time * 0.0011, time * 0.0004); let q = p * 0.055 + w; let d = textureSampleLevel(tx, sm, q, 1.0).r * 0.62 + textureSampleLevel(tx, sm, q * 3.7 + w * 1.7, 2.0).g * 0.27 + 0.055; let e = 1.0 - cover;
+  return 1.0 - 0.62 * smoothstep(e - 0.02, e + 0.16, d) * (1.0 - night);
 }`);
