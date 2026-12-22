@@ -2,13 +2,9 @@
 import { Mesh } from './mesh.js';
 import { M } from './mats.js';
 import { CELL, hash } from './shared.js';
+import { TOWERS, cleared } from './towers.js';
+import { grid, ball, mix, unit, cross, sub } from './geo.js';
 
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); }, mix = (a, b, t) => a + (b - a) * t;
-/** surface paramétrée f(u, v) → [x, y, z], normales lissées ; flip retourne la face visible ; uv : (u, v) → [s, t] */
-function grid(m, f, nu, nv, c, mt, { s = 0, r = 0, flip = false, uv = (u, v) => [u * 10, v * 10], col = null } = {}) {
-  m.grow((nu + 1) * (nv + 1), nu * nv * 6); const o = m.n, e = 1e-3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = i / nu, v = j / nv, p = f(u, v); let n = cross(sub(f(Math.min(1, u + e), v), f(Math.max(0, u - e), v)), sub(f(u, Math.min(1, v + e)), f(u, Math.max(0, v - e)))); if (Math.hypot(...n) < 1e-12) { const a = Math.min(0.98, Math.max(0.02, u)), b = Math.min(0.98, Math.max(0.02, v)); n = cross(sub(f(a + e, b), f(a - e, b)), sub(f(a, b + e), f(a, b - e))); } n = unit(n); if (flip) n = n.map((q) => -q); m.v(p[0], p[1], p[2], n[0], n[1], n[2], ...uv(u, v), col ? col(u, v) : c, mt, s, r); }
-  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = o + j * (nu + 1) + i, b = a + 1, d = a + nu + 1, g = d + 1; if (flip) { m.tri(a, d, b); m.tri(b, d, g); } else { m.tri(a, b, d); m.tri(b, g, d); } }
-}
 const poly3 = (m, pts, n, c, mt, s = 0, r = 0) => { m.grow(pts.length, pts.length * 3); const o = m.n; for (const p of pts) m.v(p[0], p[1], p[2], ...n, p[0], p[2], c, mt, s, r); for (let i = 1; i + 1 < pts.length; i++) m.tri(o, o + i, o + i + 1); };
 /** point à la fraction t d'une ligne brisée [[e, n], …] */
 const along = (l) => { const S = [0]; for (let i = 1; i < l.length; i++) S.push(S[i - 1] + Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1])); return (t) => { const d = Math.max(0, Math.min(1, t)) * S.at(-1); let i = 1; while (i < S.length - 1 && S[i] < d) i++; const k = (d - S[i - 1]) / (S[i] - S[i - 1] || 1); return [mix(l[i - 1][0], l[i][0], k), mix(l[i - 1][1], l[i][1], k)]; }; };
@@ -39,7 +35,6 @@ function mbs(m, P, lod) {
   for (let i = 0; i < (lod ? 26 : 110); i++) { const u = 0.06 + 0.9 * hash(i * 7 + 3), v = 0.28 + 0.6 * hash(i * 13 + 5), p = S(u, v, 206), r = 1.6 + 1.8 * hash(i); if (i % 3 === 0) m.box(p[0], p[2], 206, 209.5, r * 1.6, 2.2, 0.9, 0xe8e6de, M.paint, 0, 120); else ball(m, p[0], 206 + r * 1.5, p[2], r, r * 0.9, lod ? 6 : 10, 0x4c7a34, M.forest); }
   m.cyl(...(() => { const p = S(0.9, 0.5, 0); return [p[0], p[2]]; })(), 206, 212, 9, 9, lod ? 12 : 32, 0xdfe2de, M.gloss, 0, 90, true);
 }
-function ball(m, x, y, z, r, h, k, c, mt, s = 0, q = 0) { grid(m, (u, v) => { const a = u * Math.PI * 2, b = (v - 0.5) * Math.PI; return [x + Math.cos(a) * Math.cos(b) * r, y + Math.sin(b) * h, z + Math.sin(a) * Math.cos(b) * r]; }, k, Math.max(3, k >> 1), c, mt, { s, r: q, flip: true }); }
 
 // ── ArtScience Museum : dix pétales ──
 function artscience(m, P, lod) {
@@ -141,9 +136,11 @@ export const MARKS = [
   { at: [889, 2014], f: sultan, r: 60, skip: I(694102549, 1165450378, 685610171, 1165450372, 1165450373, 1165450374) },
   { at: [-627.5, -146.6], f: gopuram, r: 60, skip: any(I(300380459), R(692228313, 692228325)) }, { at: [-753.4, -276.7], f: buddha, r: 60, skip: any(I(47298635), R(429674890, 429674905)) },
   { at: [2598, 2260], f: stadium, r: 60, skip: I(182827369) }, { at: [66, 481], f: victoria, r: 10, skip: () => false },
+  ...TOWERS,
 ].map((k) => ({ ...k, cx: Math.floor(k.at[0] / CELL), cy: Math.floor(k.at[1] / CELL) }));
 /** monument remplaçant ce bâtiment ? id complet, ou modulo 60000 pour la ville lointaine */
-export const replaced = (id, e, n, short = false) => MARKS.some((k) => Math.hypot(e - k.at[0], n - k.at[1]) < k.r + 60 && (short ? (k.ids ??= shortIds(k)).has(id) : k.skip(id)));
-const shortIds = (k) => { const s = new Set(); for (const [a, b] of RANGES) for (let i = a; i <= b; i++) if (k.skip(i)) s.add(i % 60000); return s; }; const RANGES = [[14314416, 14314416], [47298635, 47298635], [116800998, 116801004], [171142595, 171142597], [172307471, 172307472], [182827369, 182827369], [230082125, 230082125], [300380459, 300380459], [692228313, 692228325], [256163011, 256163012], [261191086, 261191086], [429674890, 429674905], [492119925, 492119974], [572839866, 572839881], [681693634, 681693637], [681695775, 681695810], [685610171, 685610171], [694102549, 694102549], [827847308, 827847309], [827855856, 827855930], [1165450372, 1165450378]];
+export const replaced = (id, e, n, short = false) => cleared(e, n) || MARKS.some((k) => Math.hypot(e - k.at[0], n - k.at[1]) < k.r + 60 && (short ? (k.ids ??= shortIds(k)).has(id) : k.skip(id)));
+const shortIds = (k) => { if (k.list) return new Set(k.list.map((i) => i % 60000)); const s = new Set(); for (const [a, b] of RANGES) for (let i = a; i <= b; i++) if (k.skip(i)) s.add(i % 60000); return s; }; const RANGES = [[14314416, 14314416], [47298635, 47298635], [116800998, 116801004], [171142595, 171142597], [172307471, 172307472], [182827369, 182827369], [230082125, 230082125], [300380459, 300380459], [692228313, 692228325], [256163011, 256163012], [261191086, 261191086], [429674890, 429674905], [492119925, 492119974], [572839866, 572839881], [681693634, 681693637], [681695775, 681695810], [685610171, 685610171], [694102549, 694102549], [827847308, 827847309], [827855856, 827855930], [1165450372, 1165450378]];
 /** construit le monument k dans m, repère centré sur (ox, on) */
 export function landmark(m, k, ox, on, lod) { k.f(m, (e, n, y) => [e - ox, y, on - n], lod); void Mesh; }
+export { Mesh };

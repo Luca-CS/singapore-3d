@@ -1,0 +1,8 @@
+// Outils de géométrie partagés par les monuments et les tours.
+export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); }, mix = (a, b, t) => a + (b - a) * t;
+/** surface paramétrée f(u, v) → [x, y, z], normales lissées ; flip retourne la face visible ; uv : (u, v) → [s, t] */
+export function grid(m, f, nu, nv, c, mt, { s = 0, r = 0, flip = false, uv = (u, v) => [u * 10, v * 10], col = null } = {}) {
+  m.grow((nu + 1) * (nv + 1), nu * nv * 6); const o = m.n, e = 1e-3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = i / nu, v = j / nv, p = f(u, v); let n = cross(sub(f(Math.min(1, u + e), v), f(Math.max(0, u - e), v)), sub(f(u, Math.min(1, v + e)), f(u, Math.max(0, v - e)))); if (Math.hypot(...n) < 1e-12) { const a = Math.min(0.98, Math.max(0.02, u)), b = Math.min(0.98, Math.max(0.02, v)); n = cross(sub(f(a + e, b), f(a - e, b)), sub(f(a, b + e), f(a, b - e))); } n = unit(n); if (flip) n = n.map((q) => -q); m.v(p[0], p[1], p[2], n[0], n[1], n[2], ...uv(u, v), col ? col(u, v) : c, mt, s, r); }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = o + j * (nu + 1) + i, b = a + 1, d = a + nu + 1, g = d + 1; if (flip) { m.tri(a, d, b); m.tri(b, d, g); } else { m.tri(a, b, d); m.tri(b, g, d); } }
+}
+export function ball(m, x, y, z, r, h, k, c, mt, s = 0, q = 0) { grid(m, (u, v) => { const a = u * Math.PI * 2, b = (v - 0.5) * Math.PI; return [x + Math.cos(a) * Math.cos(b) * r, y + Math.sin(b) * h, z + Math.sin(a) * Math.cos(b) * r]; }, k, Math.max(3, k >> 1), c, mt, { s, r: q, flip: true }); }

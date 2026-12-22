@@ -7,6 +7,7 @@ import { hash, KIND, PROP } from './shared.js';
 import { M } from './mats.js';
 import { Street } from './street.js';
 import { MARKS, landmark, replaced } from './landmarks.js';
+import { skinOf } from './towers.js';
 
 let names = [''], base = ''; const cache = new Map();
 const quadOf = (b) => { let x = 0, z = 0; for (const p of b.p) { x += p[0]; z += p[1]; } return (x > 0 ? 1 : 0) + (z > 0 ? 2 : 0); };
@@ -14,7 +15,7 @@ const quadOf = (b) => { let x = 0, z = 0; for (const p of b.p) { x += p[0]; z +=
 async function load(key) {
   if (cache.has(key)) return cache.get(key);
   const res = await fetch(`${base}world/c_${key}.bin`); if (!res.ok) throw new Error(`cellule ${key} : ${res.status}`);
-  const c = decodePack(await res.arrayBuffer()); c.b = c.meta.blds.map((r) => { const b = parse(r, names); b.q = quadOf(b); if (b.k === KIND.hdb) b.no = b.name; b.gone = replaced(b.id, (c.meta.cx + 0.5) * 256 + b.p[0][0], (c.meta.cy + 0.5) * 256 - b.p[0][1]); return b; });
+  const c = decodePack(await res.arrayBuffer()); c.b = c.meta.blds.map((r) => { const b = parse(r, names); b.q = quadOf(b); if (b.k === KIND.hdb) b.no = b.name; let sx = 0, sz = 0; for (const q of b.p) { sx += q[0] / b.p.length; sz += q[1] / b.p.length; } const e = (c.meta.cx + 0.5) * 256 + sx, n = (c.meta.cy + 0.5) * 256 - sz; b.gone = replaced(b.id, e, n); b.skin = skinOf(b.id, e, n); return b; });
   c.marks = MARKS.filter((k) => k.cx === c.meta.cx && k.cy === c.meta.cy).map((k) => ({ k, ox: (k.cx + 0.5) * 256, on: (k.cy + 0.5) * 256, q: (k.at[0] > (k.cx + 0.5) * 256 ? 1 : 0) + (k.at[1] < (k.cy + 0.5) * 256 ? 2 : 0) }));
   // Commerces réels rattachés à leur bâtiment, dans l'ordre de la façade
   for (const [n, x, y, kd, s, lv] of c.meta.poi) { if (lv > 1) continue; const px = x / 100, pz = -y / 100; const b = c.b.find((q) => q.k !== KIND.roof && inPoly(px, pz, q.p)); if (b) { (b.shops ??= []).push({ n: names[n], k: kd ?? '' }); if (/food_court|marketplace/.test(kd) && b.h < 24 && b.mh < 1 && (b.k === KIND.low || b.k === KIND.mall || b.k === KIND.office || b.k === KIND.industrial)) b.hawker = true; } void s; }
@@ -78,7 +79,7 @@ async function farTile(i, min) {
   const rgb = (v) => (v ? tame((((v >> 11) * 255 / 31) << 16) | ((((v >> 5) & 63) * 255 / 63) << 8) | (((v & 31) * 255) / 31)) : null);
   for (let k = 0; k < me.length; k += 10) {
     const n = me[k + 1], pts = []; let sx = 0, sy = 0; for (let j = 0; j < n; j++) { const x = vt[o + j * 2] / 10, y = vt[o + j * 2 + 1] / 10; pts.push([x, -y]); sx += x; sy += y; } o += n * 2; if (me[k + 4] / 10 < min || replaced(me[k + 7], (tx + 0.5) * 1024 + sx / n, (ty + 0.5) * 1024 + sy / n, true)) continue; const b = { id: me[k + 7], k: me[k], lv: me[k + 2], rs: me[k + 3] === 6 ? 0 : me[k + 3], h: me[k + 4] / 10, mh: me[k + 5] / 10, rh: 0, col: rgb(me[k + 6]), rc: rgb(me[k + 8]), name: '', nm: me[k + 9], fr: 1, p: pts, nb: null, holes: [] };
-    const s = m.n; building(m, b, 1, null); const cell = Math.max(0, Math.min(3, Math.floor((sx / n + 512) / 256))) + 4 * Math.max(0, Math.min(3, Math.floor((sy / n + 512) / 256))); cells.push(s, m.n, cell);
+    b.skin = skinOf(b.id, (tx + 0.5) * 1024 + sx / n, (ty + 0.5) * 1024 + sy / n, true); const s = m.n; building(m, b, 1, null); const cell = Math.max(0, Math.min(3, Math.floor((sx / n + 512) / 256))) + 4 * Math.max(0, Math.min(3, Math.floor((sy / n + 512) / 256))); cells.push(s, m.n, cell);
   }
   for (const k of MARKS) if (Math.floor(k.at[0] / 1024) === tx && Math.floor(k.at[1] / 1024) === ty) { const s = m.n; landmark(m, k, (tx + 0.5) * 1024, (ty + 0.5) * 1024, 1); cells.push(s, m.n, (k.cx - tx * 4) + 4 * (k.cy - ty * 4)); }
   const g = m.finish(); if (!g) return [{ tx, ty, mesh: null }, []]; for (let k = 0; k < cells.length; k += 3) for (let v = cells[k]; v < cells[k + 1]; v++) g.col[v * 4 + 3] = cells[k + 2];
@@ -86,10 +87,10 @@ async function farTile(i, min) {
 }
 
 self.onmessage = async ({ data }) => {
-  const { id, type } = data; try {
+  const { id, type } = data, t0 = performance.now(); try {
     let r; if (type === 'init') { names = data.names; base = data.base; return; } if (type === 'drop') { cache.delete(data.key); return; }
-    if (type === 'base') r = baseOf(await load(data.key)); else if (type === 'detail') r = detailOf(await load(data.key), data.q); else if (type === 'farCount') { far ??= fetch(`${base}world/far.bin`).then((q) => q.arrayBuffer()).then(decodePack); r = [(await far).meta.tiles, []]; } else if (type === 'far') r = await farTile(data.i, data.min);
-    self.postMessage({ id, ok: r[0] }, r[1]);
+    let t1 = t0; if (type === 'base' || type === 'detail') { const c = await load(data.key); t1 = performance.now(); r = type === 'base' ? baseOf(c) : detailOf(c, data.q); } else if (type === 'farCount') { far ??= fetch(`${base}world/far.bin`).then((q) => q.arrayBuffer()).then(decodePack); r = [(await far).meta.tiles, []]; } else if (type === 'far') r = await farTile(data.i, data.min);
+    self.postMessage({ id, ok: r[0], t: [t1 - t0, performance.now() - t1] }, r[1]);
   } catch (e) { self.postMessage({ id, err: String(e?.stack ?? e) }); }
 };
 void hash;

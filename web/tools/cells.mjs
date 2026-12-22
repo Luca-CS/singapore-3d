@@ -1,0 +1,11 @@
+// Chronomètre la génération des cellules et des tuiles lointaines, hors navigateur : node tools/cells.mjs x0,x1,y0,y1 [far]
+import { build } from 'vite'; import path from 'node:path'; import fs from 'node:fs'; import { pathToFileURL } from 'node:url';
+const R = path.resolve(import.meta.dirname, '..'), O = path.join(R, 'node_modules/.cellules'); await build({ root: R, configFile: false, logLevel: 'error', build: { ssr: path.join(R, 'src/worker.js'), outDir: O, emptyOutDir: true, minify: false } });
+const W = ['../data/web/public'].map((d) => path.resolve(R, d)).find((d) => fs.existsSync(path.join(d, 'world/index.json')));
+globalThis.fetch = async (u) => { const f = path.join(W, String(u).replace('x:/', '')); const ok = fs.existsSync(f); return { ok, status: ok ? 200 : 404, arrayBuffer: async () => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } }; };
+let done; globalThis.self = { postMessage: (d) => done(d) }; await import(pathToFileURL(path.join(O, fs.readdirSync(O).find((x) => /worker.*\.m?js$/.test(x)))));
+const call = (m) => new Promise((r) => { done = r; self.onmessage({ data: { id: 1, ...m } }); }); self.onmessage({ data: { type: 'init', names: JSON.parse(fs.readFileSync(path.join(W, 'world/index.json'))).names, base: 'x:/' } });
+const has = new Set(JSON.parse(fs.readFileSync(path.join(W, 'world/index.json'))).cells); const [x0, x1, y0, y1] = (process.argv[2] ?? '-11,3,-6,13').split(',').map(Number); const T = []; const tri = (g) => (g ? g.idx.length / 3 : 0);
+for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (has.has(`${x}_${y}`)) { const t = performance.now(), r = await call({ type: 'base', key: `${x}_${y}` }); T.push([performance.now() - t, `${x}_${y}`, r.err ?? r.ok.lod1.reduce((s, g) => s + tri(g), 0)]); }
+if (process.argv[3]) { const n = (await call({ type: 'farCount' })).ok.length; for (let i = 0; i < n; i++) { const t = performance.now(), r = await call({ type: 'far', i, min: 0 }); T.push([performance.now() - t, `loin ${i}`, r.err ?? tri(r.ok.mesh)]); } }
+T.sort((a, b) => b[0] - a[0]); console.log(`${T.length} tâches, total ${Math.round(T.reduce((s, q) => s + q[0], 0))} ms`); for (const q of T.slice(0, 14)) console.log(Math.round(q[0]) + ' ms', q[1], q[2]);

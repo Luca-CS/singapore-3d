@@ -26,7 +26,7 @@ export class World {
 
   update(pos, dir) {
     this.pos.copy(pos); if (dir) this.dir.copy(dir); const t0 = performance.now(); const q = this.E.q;
-    if (this.boot) while (this.ready.length && performance.now() - t0 < 40) this.ready.shift()(); else if (this.ready.length && (this.gap = (this.gap ?? 0) + 1) > 1) { this.gap = 0; this.ready.shift()(); } // une maille toutes les deux images en roulant this.stats.applyMs = performance.now() - t0;
+    if (this.boot) while (this.ready.length && performance.now() - t0 < 40) this.ready.shift()(); else if (this.ready.length && (this.gap = (this.gap ?? 0) + 1) > 1) { this.gap = 0; this.ready.shift()(); } /* une maille toutes les deux images en roulant */ this.stats.applyMs = performance.now() - t0;
     this.signs.tick(this.boot ? 99 : 1);
     if (this.busy > (this.boot ? 14 : 8)) return; const R = q.near, cx0 = Math.floor(pos.x / CELL), cy0 = Math.floor(-pos.z / CELL), n = Math.ceil(R / CELL); let best = null, bs = 1e9; const alt = Math.max(0, pos.y - 60);
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {

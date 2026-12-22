@@ -4,6 +4,7 @@ import { Mesh, Wall } from './mesh.js';
 import { M, STYLES } from './mats.js';
 import { KIND, hash } from './shared.js';
 import { FOODY, shopAt } from './street.js';
+import { skinned } from './towers.js';
 
 const pick = (a, h) => a[Math.min(a.length - 1, Math.floor(h * a.length))];
 const PAL = {
@@ -68,6 +69,7 @@ const inPoly = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i
  * Construit un bâtiment dans m. lod 0 = détaillé, 1 = simple. signs(w, u0, u1, v0, v1, d, texte, teinte) reçoit les enseignes.
  */
 export function building(m, b, lod, signs, street = null) {
+  if (b.skin) return skinned(m, b, lod, b.skin);
   const tall = b.h > 40, sid = tall && b.nm ? (b.nm & 65535) * 131 : b.id % 60000; const S = (n) => hash(sid * 7 + n), seed = Math.floor(S(1) * 255); let k = b.k;
   if (tall && (k <= KIND.shophouse || k === KIND.house || k === KIND.colonial || k === KIND.temple || (b.nm && (k === KIND.glass || k === KIND.office)))) k = S(9) > 0.42 ? KIND.glass : KIND.office; // un immeuble en plusieurs volumes garde un seul style
   let st = STYLES[k] ?? STYLES[0], si = k;

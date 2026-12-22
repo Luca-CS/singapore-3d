@@ -1,0 +1,5 @@
+// Chronomètre et compte les triangles de chaque monument : node tools/towers.mjs
+import { build } from 'vite'; import path from 'node:path'; import fs from 'node:fs'; import { pathToFileURL } from 'node:url';
+const O = path.resolve(import.meta.dirname, '../node_modules/.tours'); await build({ root: path.resolve(import.meta.dirname, '..'), configFile: false, logLevel: 'error', build: { ssr: path.resolve(import.meta.dirname, '../src/landmarks.js'), outDir: O, emptyOutDir: true, minify: false } });
+const f = fs.readdirSync(O).find((x) => /landmarks.*\.m?js$/.test(x)); const { MARKS, landmark, Mesh } = await import(pathToFileURL(path.join(O, f)));
+for (const k of MARKS) { const r = []; for (const lod of [0, 1]) { const m = new Mesh(4096); const t = performance.now(); let e = ''; try { landmark(m, k, k.at[0], k.at[1], lod); } catch (x) { e = String(x.stack).slice(0, 300); } let bad = 0; for (let i = 0; i < m.n * 3; i++) if (!Number.isFinite(m.pos[i])) bad++; r.push(`${Math.round(performance.now() - t)} ms ${m.ni / 3} tri${bad ? ` NaN ${bad}` : ''}${e}`); } console.log(String(k.at).padEnd(16), r.join(' | ')); }
