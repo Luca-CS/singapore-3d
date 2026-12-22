@@ -18,4 +18,4 @@ const srv = http.createServer((q, r) => {
 srv.on('error', async (e) => {
   if (e.code === 'EADDRINUSE') { const t = await fetch(`${URL_}__singapour`).then((x) => x.text()).catch(() => ''); if (t === 'singapour') { open(); console.log('Le jeu tourne deja : fenetre ouverte.'); return; } console.error(`Le port ${PORT} est pris par un autre programme.`); } else console.error(e.message); process.exitCode = 1;
 });
-srv.listen(PORT, '127.0.0.1', () => { console.log(`Singapour : ${URL_}\nCette fenetre se ferme toute seule quand on quitte le jeu.`); open(); });
+srv.listen(PORT, '127.0.0.1', () => { if (!quiet) console.log(`Singapour : ${URL_}\nCette fenetre se ferme toute seule quand on quitte le jeu.`); open(); });
