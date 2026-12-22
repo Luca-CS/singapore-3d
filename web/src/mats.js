@@ -34,3 +34,5 @@ export const STYLES = [
   { bay: 3.0, fh: 4.0, w: 3, h: 0.48, sill: 0.32, d: 0.15, t: 7 },    // 24 granit brun et rubans (Republic Plaza)
   { bay: 3.0, fh: 4.1, w: 3, h: 0.58, sill: 0.22, d: 0.25, t: 7 },    // 25 Capital Tower
 ];
+/** couleurs de volets : le générateur et le shader lointain prennent la même, par son numéro */
+export const SHUTTERS = [0x3f6b5c, 0x2f5068, 0x7a3b2c, 0x5b7f86, 0x8a6a3a, 0xe9e2d0, 0x2fa3a8, 0x2c5fa8, 0xc2447e, 0xb8352e, 0x3f8f4e, 0xe0b83a, 0x5f3f7d, 0x6fb0d8, 0xd9743a, 0x8fbf8a];

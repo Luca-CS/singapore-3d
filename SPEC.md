@@ -15,6 +15,9 @@
 | Bâtiments | 166 000 volumes OpenStreetMap, 15 familles (shophouse, HDB, condo, tour de verre…), pièces visibles derrière les vitres |
 | Niveaux de détail | détail complet à 150 m, cellules proches à 720 m, ville lointaine jusqu'à 16 km (qualité « haute ») |
 | Monuments | 13, modélisés à la main dans `web/src/landmarks.js` sur leurs emprises OpenStreetMap |
+| Édifices connus | tours du centre, églises, hôtels et musées remodelés dans `web/src/towers.js` d'après des photos libres, créditées dans `docs/REFERENCES.md` |
+| Quartiers | couleurs, volets, ornements et programmes HDB propres à chaque quartier dans `web/src/quarters.js` |
+| Vie au sol | passants articulés, clients attablés, vendeurs, livreurs, boutiques typées et vitrines animées (`people.js`, `street.js`) |
 | Lumière | cycle jour et nuit, 3 cascades d'ombre, occlusion ambiante, miroir d'eau, lampadaires, pluie |
 | Textures | calculées par `web/pipeline/build-textures.mjs`, aucune photo |
 

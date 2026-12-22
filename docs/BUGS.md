@@ -320,6 +320,24 @@ Les tuiles qui quittent la sélection perdent toutes leur collision dans la mêm
 - **Correction** : commentaire fermé, trajets mesurés de nouveau.
 - **Contrôles ajoutés** : `features.mjs` appuie sur de vraies touches et mesure les mètres parcourus et le virage ; `ride.mjs` compte la distance réelle et échoue si elle est trop courte ; `depart.mjs` rejoue l'accueil, le départ et la téléportation dans la version livrée, avant chaque livraison.
 
+### Bâtiments peu ressemblants
+- **Hauteurs contradictoires** : 266 bâtiments d'OSM ont une hauteur incompatible avec leur nombre d'étages (24 m pour 2 niveaux à CHIJMES, 15 m pour 2 niveaux à Clarke Quay). Les petits édifices ordinaires suivent maintenant leurs étages ; ces deux ensembles ont leurs vraies proportions.
+- **Volumes dessinés par-dessus un modèle** : des parties OSM voisines recouvraient les tours remodelées. Chaque modèle peut déclarer une zone à dégager.
+- **Toit de Tangs suspendu** : la tour qui le porte manque dans les données ; elle est construite avec lui.
+- **Toits à jour sur les plans en L, T ou croix** : les versants étaient calculés pour un rectangle. Ils montent maintenant depuis chaque mur.
+- **Climatiseurs devant les fenêtres** : posés entre les baies.
+
+### Halls de bureaux trop lumineux la nuit
+- **Vu** : la mesure d'oscillation en roulant au bord du fleuve passait de 13 à 18 % de pixels ; la carte des écarts montrait l'eau, pas les façades.
+- **Cause** : grands halls vitrés trop intenses, reflétés par les vagues.
+- **Correction** : éclairage divisé par trois et dégradé vers le haut : 15 %, le reste vient du mouvement normal des reflets.
+
+### Chargement lent en développement seulement
+- **Vu** : 9 à 15 s d'attente dans les captures près d'Orchard et de Bugis.
+- **Cause** : le serveur de développement Vite servait lentement les 22 000 fichiers du monde. La version livrée n'était pas touchée.
+- **Correction** : service direct des fichiers : 60 cellules en 0,13 s au lieu de 11,5 s.
+- **Au passage** : un second commentaire `//` en milieu de ligne, dans `world.js`, désactivait une mesure de temps.
+
 ### Limites connues
 - Une image isolée de 50 ms peut encore se produire au tout début d'une partie.
 - Marina South et The Float sont des chantiers dans OpenStreetMap : sol brun.

@@ -127,7 +127,7 @@ const LOOKS = [
   (m) => { torso(m, 0, { long: 0.1 }); head(m, { glasses: true, grey: 0xa9a7a2 }); arms(m, 1.18); legs(m, 'long', { shoe: 0x3a2c22 }); },
   (m) => { torso(m, 1); head(m, { hair: 'chignon' }); arms(m, 1.4, { slim: 0.84 }); legs(m, 'jupe', { shoe: 0xe0d6c8 }); skirt(m, 0.4, 0.17, 0.22, K.top); },
   (m) => { bike(m, 0x2d6f8a); torso(m, 0); head(m, { cap: 3 }); arms(m, 1.2); legs(m, 'short', { shoe: 0xe0ded8 }); },
-  (m) => { bike(m, 0x2f3336); torso(m, 0, { col: W, mat: K.acc }); head(m, { cap: 3 }); arms(m, 0.92, { col: W, mat: K.acc }); legs(m, 'long', { shoe: 0x26282b }); m.at(PART.still, () => { m.bx(-0.82, -0.34, 0.86, 1.3, -0.24, 0.24, W, K.acc); m.bx(-0.825, -0.335, 1.16, 1.2, -0.245, 0.245, 0xe9e7e0, K.fix); m.rod([[-0.52, 0.34, 0.08], [-0.6, 0.86, 0.12]], 0.01, 0x3a3c3e, K.fix, 4); }); },
+  (m) => { bike(m, 0x2f3336); torso(m, 0, { col: 0x1d9b57, mat: K.fix }); head(m, { cap: 3 }); arms(m, 0.92, { col: 0x1d9b57, mat: K.fix }); legs(m, 'long', { shoe: 0x26282b }); m.at(PART.still, () => { m.bx(-0.82, -0.34, 0.86, 1.3, -0.24, 0.24, 0x1d9b57, K.fix); m.bx(-0.825, -0.335, 1.16, 1.2, -0.245, 0.245, 0xe9e7e0, K.fix); m.rod([[-0.52, 0.34, 0.08], [-0.6, 0.86, 0.12]], 0.01, 0x3a3c3e, K.fix, 4); }); },
 ];
 function personGeo(v, lod) { const m = new Body(lod); LOOKS[v](m); return m.finish(); }
 function birdGeo() { // martin triste : corps brun, tête noire, bec et pattes jaunes

@@ -1,6 +1,6 @@
 // Shaders WGSL : surface unique du monde statique, ciel, éclairage des lampadaires.
 import { wgsl, wgslFn } from 'three/tsl';
-import { M, STYLES } from './mats.js';
+import { M, STYLES, SHUTTERS } from './mats.js';
 
 const f = (v) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
 export const SIZES = [5, 6, 2.4, 3, 3.6, 4, 4, 3, 3, 4, 2.4, 4, 1.2, 2, 1, 5, 1.6, 1.92];
@@ -71,7 +71,7 @@ fn room(p: vec2<f32>, d: vec3<f32>, seed: f32, size: vec3<f32>, shop: f32, time:
 const STY = array<vec4<f32>, ${STYLES.length}>(${STYLES.map((s) => `vec4<f32>(${f(s.bay)}, ${f(s.fh)}, ${f(s.w)}, ${f(s.h)})`).join(', ')});
 const STZ = array<vec4<f32>, ${STYLES.length}>(${STYLES.map((s) => `vec4<f32>(${f(s.sill)}, ${f(s.d)}, ${f(s.t)}, 0.0)`).join(', ')});
 const TSZ = array<f32, ${SIZES.length}>(${SIZES.map(f).join(', ')});
-const SHUT = array<vec3<f32>, 6>(vec3<f32>(0.05, 0.15, 0.11), vec3<f32>(0.03, 0.08, 0.14), vec3<f32>(0.19, 0.044, 0.026), vec3<f32>(0.105, 0.21, 0.24), vec3<f32>(0.25, 0.144, 0.043), vec3<f32>(0.79, 0.75, 0.62));
+const SHUT = array<vec3<f32>, ${SHUTTERS.length}>(${SHUTTERS.map((c) => `vec3<f32>(${[16, 8, 0].map((k) => f((((c >> k) & 255) / 255) ** 2.2)).join(', ')})`).join(', ')});
 `);
 
 /**
@@ -87,7 +87,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
   let Vt = vec3<f32>(dot(V, T), dot(V, B), max(dot(V, N), 0.08));
   if (id < 18) {
     let k = 1.0 / TSZ[id]; let p = uv * k; let a = textureSampleGrad(tA, sA, p, id, dx * k, dy * k); let n = textureSampleGrad(tN, sN, p, id, dx * k, dy * k);
-    let av = textureSampleLevel(tA, sA, p, id, 9.0).rgb; let ff = smoothstep(18.0, 140.0, dist) * select(0.9, 0.55, flag == 2); alb = mix(a.rgb, av, ff) * base; rough = a.a; var nx = n.xy * 2.0 - 1.0; ao = n.a;
+    let av = textureSampleLevel(tA, sA, p, id, 9.0).rgb; let ff = max(smoothstep(18.0, 140.0, dist) * select(0.9, 0.55, flag == 2), select(0.0, 0.5, id == 9)); alb = mix(a.rgb, av, ff) * base; rough = a.a; var nx = n.xy * 2.0 - 1.0; ao = n.a;
     if (flag == 2) { // sols : une deuxième échelle casse la répétition, une troisième salit
       let q = vec2<f32>(p.y * 0.31 - p.x * 0.17, p.x * 0.31 + p.y * 0.17); let a2 = textureSampleGrad(tA, sA, q, id, dx * k * 0.35, dy * k * 0.35).rgb; let g = vn(wp.xz * 0.11) * 0.65 + vn(wp.xz * 0.47) * 0.35;
       if (id == 0 || id == 1 || id == 5 || id == 6 || id == 7) { alb = mix(alb, mix(a2, av, ff) * base, 0.45); }
@@ -97,11 +97,11 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
     nor = normalize(N + (T * nx.x + B * nx.y) * select(1.0, 0.7, id == 9));
   } else if (id == ${M.facade}) {
     let s = STY[sty]; let z = STZ[sty]; let cell = floor(uv); let q = uv - cell; let r = h21(cell + vec2<f32>(seed * 1.31, seed * 0.77)); let k = 1.0 / TSZ[9]; let m = uv * s.xy;
-    let a = textureSampleGrad(tA, sA, m * k, 9, dx * s.xy * k, dy * s.xy * k); let wallc = mix(a.rgb, textureSampleLevel(tA, sA, m * k, 9, 9.0).rgb, smoothstep(18.0, 140.0, dist) * 0.9) * base; let far = smoothstep(0.35, 1.1, max(fw.x, fw.y));
+    let a = textureSampleGrad(tA, sA, m * k, 9, dx * s.xy * k, dy * s.xy * k); let wallc = mix(a.rgb, textureSampleLevel(tA, sA, m * k, 9, 9.0).rgb, max(smoothstep(18.0, 140.0, dist) * 0.9, 0.5)) * base; let far = smoothstep(0.35, 1.1, max(fw.x, fw.y));
     let lo = vec2<f32>(0.5 - s.z * 0.5, z.x); let hi = vec2<f32>(0.5 + s.z * 0.5, select(min(0.97, z.x + s.w), 2.0, s.w > 1.0)); let sh = -Vt.xy / Vt.z * z.y / s.xy; let w = rect(q, lo, hi, fw); let w2 = rect(q + sh, lo, hi, fw); let pane = w * w2;
     var glass = vec3<f32>(0.035, 0.045, 0.05); var gr = 0.08; var gm = 0.35; let lit = select(0.0, 1.0, h11(r * 57.0 + seed) < 0.34) * night;
     let cur = h11(r * 91.0); if (cur < 0.42 && z.z != 3.0) { glass = mix(vec3<f32>(0.42, 0.39, 0.34), vec3<f32>(0.2, 0.24, 0.27), h11(r * 13.0)) * (0.55 + 0.25 * sin(q.x * 90.0) * (1.0 - min(1.0, fw.x * 30.0))); gr = 0.5; gm = 0.0; }
-    if (z.z == 4.0) { let c = SHUT[i32(h11(seed * 3.3) * 5.99)]; if (r < 0.72) { let y = fract(q.y * 42.0); glass = c * (0.6 + 0.5 * mix(y, 0.5, clamp(fw.y * 42.0, 0.0, 1.0))); gr = 0.6; gm = 0.0; } }
+    if (z.z == 4.0) { let c = SHUT[clamp(flag - 1, 0, ${SHUTTERS.length - 1})]; if (r < 0.72) { let y = fract(q.y * 42.0); glass = c * (0.6 + 0.5 * mix(y, 0.5, clamp(fw.y * 42.0, 0.0, 1.0))); gr = 0.6; gm = 0.0; } }
     if (z.z == 1.0) { glass = wallc * 0.34; gr = 0.9; gm = 0.0; if (fract(q.x + 0.1) < 0.3) { glass *= 0.5; } }
     if (z.z == 3.0) { glass = vec3<f32>(0.035, 0.034, 0.032); gr = 0.9; gm = 0.0; }
     if (z.z == 7.0 || z.z == 8.0) { glass = vec3<f32>(0.05, 0.068, 0.08) * (0.7 + 0.6 * r); gr = 0.1; gm = 0.55; }
@@ -133,7 +133,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
     if (sty == 1) { let u = fract(uv.x / 6.2) * 6.2; let col = max(band(u, 0.0, 0.42, fw.x), band(u, 5.9, 6.2, fw.x)); let beam = smoothstep(3.3, 3.4, uv.y); let c = room(vec2<f32>(uv.x, uv.y), vec3<f32>(-Vt.x, -Vt.y, Vt.z), floor(uv.x / 6.2) + seed, vec3<f32>(6.2, 3.6, 4.3), 1.0 + floor(h11(floor(uv.x / 6.2) * 3.3 + seed) * 13.9), time); alb = mix(c * 0.42 + base * 0.06, base * 0.9, max(col, beam)); em = c * vec3<f32>(1.0, 0.75, 0.45) * night * 1.1 * (1.0 - max(col, beam)); rough = 0.8; }
     else if (sty == 5) { let u = fract(uv.x / 6.0) * 6.0; let col = max(band(u, 0.0, 0.45, fw.x), smoothstep(3.0, 3.1, uv.y)); let c = room(uv, vec3<f32>(-Vt.x, -Vt.y, Vt.z), floor(uv.x / 6.0) + seed, vec3<f32>(6.0, 3.4, 7.0), 2.0, time); alb = mix(c * 0.4, base * 0.85, col); em = c * (0.12 + night * 1.1) * (1.0 - col); rough = 0.85; }
     else if (sty == 4) { let u = fract(uv.x / 6.6) * 6.6; let col = band(u, 0.0, 0.5, fw.x); alb = mix(base * 0.2, base * 0.85, col); em = vec3<f32>(0.8, 0.95, 1.0) * 0.16 * night * (1.0 - col); rough = 0.9; }
-    else { let bw = select(5.2, 3.2, sty == 3); let i = floor(uv.x / bw); let u = fract(uv.x / bw) * bw; let r = h21(vec2<f32>(i, seed)); let fr = max(1.0 - band(u, 0.1, bw - 0.1, fw.x), band(fract(uv.x / 1.6), 0.0, 0.04, fw.x / 1.6)); let c = room(uv, vec3<f32>(-Vt.x, -Vt.y, Vt.z), seed + i, vec3<f32>(bw, 4.4, 5.0), select(1.0 + floor(r * 13.9), 0.0, sty == 3), time); alb = mix(c * 0.24, vec3<f32>(0.2), fr); rough = 0.1; metal = 0.3 * (1.0 - fr); em = c * mix(vec3<f32>(1.0, 0.8, 0.55), vec3<f32>(0.9, 0.95, 1.0), r) * (1.0 - fr) * (night * 1.7 + 0.28);
+    else { let bw = select(5.2, 3.2, sty == 3); let i = floor(uv.x / bw); let u = fract(uv.x / bw) * bw; let r = h21(vec2<f32>(i, seed)); let fr = max(1.0 - band(u, 0.1, bw - 0.1, fw.x), band(fract(uv.x / 1.6), 0.0, 0.04, fw.x / 1.6)); let c = room(uv, vec3<f32>(-Vt.x, -Vt.y, Vt.z), seed + i, vec3<f32>(bw, 4.4, 5.0), select(1.0 + floor(r * 13.9), 0.0, sty == 3), time); alb = mix(c * 0.24, vec3<f32>(0.2), fr); rough = 0.1; metal = 0.3 * (1.0 - fr); em = c * mix(vec3<f32>(1.0, 0.8, 0.55), vec3<f32>(0.9, 0.95, 1.0), r) * (1.0 - fr) * (night * select(1.7, 0.55, sty == 3) + select(0.28, 0.12, sty == 3)) * select(1.0, 1.0 - 0.55 * smoothstep(3.0, 11.0, uv.y), sty == 3);
       if (sty == 0 && uv.y > 3.3 && uv.y < 4.1) { let sc = vec3<f32>(h11(r * 9.0 + 0.1), h11(r * 19.0), h11(r * 29.0)); alb = mix(vec3<f32>(0.4), sc, 0.55) * 0.6; em = alb * night * 0.8; rough = 0.5; metal = 0.0; } }
   } else if (id == ${M.goods}) { // marchandises : 0 fruits, 1 fleurs, 2 vêtements pendus, 3 babioles, 4 ardoise, 5 cuisine d'échoppe
     let px = max(fw.x, fw.y); rough = 0.6;
@@ -149,7 +149,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
     let per = select(select(0.055, 0.04, sty == 0), 0.09, sty == 2); let y = uv.y / per; let fy = clamp(fw.y / per, 0.0, 1.0); let t = fract(y); alb = base * mix(mix(0.42, 1.08, t), 0.75, fy); nor = normalize(N + B * mix(0.55, 0.12, t) * (1.0 - fy)); rough = select(0.62, 0.4, sty == 2);
   } else if (id == ${M.light}) {
     var on = 1.0; if (sty >= 2) { let ph = fract(time / 46.0 + seed / 255.0 + select(0.0, 0.5, flag > 60)); let g = ph < 0.4; let y = ph >= 0.4 && ph < 0.46; if (sty == 2) { on = f32(g); } else if (sty == 3) { on = f32(y); } else if (sty == 4) { on = f32(!g && !y); } else if (sty == 5) { on = f32(ph > 0.5 && ph < 0.9); } else { on = f32(!(ph > 0.5 && ph < 0.9)); } let c = length(uv - 0.5); let disc = 1.0 - smoothstep(0.44, 0.5, c); alb = base * 0.08; em = base * on * disc * 5.0; rough = 0.3; }
-    else if (sty == 1) { alb = base * 0.7; em = base * vec3<f32>(1.0, 0.8, 0.55) * night * 2.2; } else { alb = base * 0.8; em = base * night * 14.0; rough = 0.4; }
+    else if (sty == 1) { alb = base * 0.7; em = base * vec3<f32>(1.0, 0.8, 0.55) * night * 2.2; if (seed > 254.0) { em = base * vec3<f32>(0.05, 0.22, 1.2) * night * 0.9 + base * (1.0 - night) * 0.35; } } else { alb = base * 0.8; em = base * night * 14.0; rough = 0.4; }
   } else if (id == ${M.screen} && sty == 3) { // enseigne tournante de barbier
     let k = fract(uv.x / 0.565 + uv.y * 3.2 - time * 0.45) * 4.0; let c = select(select(vec3<f32>(0.85), vec3<f32>(0.04, 0.12, 0.5), k > 3.0), vec3<f32>(0.7, 0.03, 0.03), k > 1.0 && k < 2.0); alb = c * 0.6; em = c * (0.2 + night * 0.8); rough = 0.15;
   } else if (id == ${M.screen}) {
