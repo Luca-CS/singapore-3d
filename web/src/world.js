@@ -4,12 +4,13 @@ import { positionWorld, texture, uv, vec2 } from 'three/tsl';
 import { CELL, TILE } from './shared.js';
 import { U, lampTex, worldMaterial } from './engine.js';
 import { Signs, waterMaterial } from './extras.js';
+import { Uploader } from './upload.js';
 
 const geo = (g) => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); b.setAttribute('normal', new THREE.BufferAttribute(g.nor, 4, true)); b.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); b.setAttribute('tint', new THREE.BufferAttribute(g.col, 4, true)); b.setAttribute('mat', new THREE.BufferAttribute(g.mat, 4, true)); b.setIndex(new THREE.BufferAttribute(g.idx, 1)); const [x0, y0, z0, x1, y1, z1] = g.box; b.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)); b.boundingSphere = b.boundingBox.getBoundingSphere(new THREE.Sphere()); return b; };
 
 export class World {
   constructor(E, layers, base) {
-    this.E = E; this.base = base; this.cells = new Map(); this.index = new Set(); this.ready = []; this.busy = 0; this.listeners = []; this.pos = new THREE.Vector3(); this.dir = new THREE.Vector3(0, 0, -1); this.stats = { applyMs: 0, tris: 0 };
+    this.E = E; this.up = new Uploader(E.renderer); this.base = base; this.cells = new Map(); this.index = new Set(); this.ready = []; this.busy = 0; this.listeners = []; this.pos = new THREE.Vector3(); this.dir = new THREE.Vector3(0, 0, -1); this.stats = { applyMs: 0, tris: 0 };
     this.mask = new THREE.DataTexture(new Uint8Array(256 * 256), 256, 256, THREE.RedFormat); this.mask.needsUpdate = true;
     this.mat = worldMaterial(layers); this.farMat = worldMaterial(layers, { far: true, maskTex: this.mask }); this.water = waterMaterial(E); this.signs = new Signs(E); this.group = new THREE.Group(); E.scene.add(this.group); this.farTiles = new Map(); this.pending = new Map(); this.seq = 0;
     this.workers = Array.from({ length: Math.max(3, Math.min(6, (navigator.hardwareConcurrency || 8) - 4)) }, () => { const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); w.onmessage = ({ data }) => { const p = this.pending.get(data.id); this.pending.delete(data.id); this.busy--; if (data.err) { console.error(data.err); p.rej(new Error(data.err)); } else p.res(data.ok); }; return w; });
@@ -22,11 +23,12 @@ export class World {
   }
   ask(w, msg) { const id = ++this.seq; this.busy++; return new Promise((res, rej) => { this.pending.set(id, { res, rej }); this.workers[w % this.workers.length].postMessage({ ...msg, id }); }); }
   wOf(cx, cy) { return Math.abs(cx * 7 + cy * 3); }
-  mesh(g, mat, shadow = true, mir = false) { const m = new THREE.Mesh(geo(g), mat); if (mir) m.layers.enable(5); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; return m; }
+  mesh(g, mat, shadow = true, mir = false) { const m = new THREE.Mesh(g.isBufferGeometry ? g : geo(g), mat); if (mir) m.layers.enable(5); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; return m; }
 
   update(pos, dir) {
     this.pos.copy(pos); if (dir) this.dir.copy(dir); const t0 = performance.now(); const q = this.E.q;
-    if (this.boot) while (this.ready.length && performance.now() - t0 < 40) this.ready.shift()(); else if (this.ready.length && (this.gap = (this.gap ?? 0) + 1) > 1) { this.gap = 0; this.ready.shift()(); } /* une maille toutes les deux images en roulant */ this.stats.applyMs = performance.now() - t0;
+/* envoi par tranches, puis mise en scène : jamais plus d'un lot par image en roulant */
+    let left = this.boot ? 1e9 : this.ready.length > 12 ? 1572864 : this.ready.length > 5 ? 786432 : 393216; while (this.ready.length && left > 0 && performance.now() - t0 < (this.boot ? 40 : 3)) { const job = this.ready[0]; left -= this.up.step(job, left); if (!job.done) continue; this.ready.shift(); if (job.run() === false) this.up.drop(job); if (!this.boot) break; } this.stats.applyMs = performance.now() - t0;
     this.signs.tick(this.boot ? 99 : 1);
     if (this.busy > (this.boot ? 14 : 8)) return; const R = q.near, cx0 = Math.floor(pos.x / CELL), cy0 = Math.floor(-pos.z / CELL), n = Math.ceil(R / CELL); let best = null, bs = 1e9; const alt = Math.max(0, pos.y - 60);
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
@@ -45,25 +47,27 @@ export class World {
 
   async loadCell(cx, cy, key) {
     const c = { cx, cy, key, loaded: false, detail: [null, null, null, null], lod1: [] }; this.cells.set(key, c); let r; try { r = await this.ask(this.wOf(cx, cy), { type: 'base', key }); } catch { c.failed = true; return; }
-    this.ready.push(() => {
+    const G = { ground: r.ground && geo(r.ground), props: r.props && geo(r.props), lod1: r.lod1.map((m) => m && geo(m)) }; if (r.water) { const b = (G.water = new THREE.BufferGeometry()); b.setAttribute('position', new THREE.BufferAttribute(r.water.pos, 3)); b.setIndex(new THREE.BufferAttribute(r.water.idx, 1)); const n = new Float32Array(r.water.pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; b.setAttribute('normal', new THREE.BufferAttribute(n, 3)); }
+    this.ready.push({ geos: [G.ground, G.props, ...G.lod1, G.water], run: () => {
       const g = new THREE.Group(); g.position.set((cx + 0.5) * CELL, 0, -(cy + 0.5) * CELL); g.updateMatrix(); g.matrixAutoUpdate = false; c.group = g; Object.assign(c, { trees: r.trees, parked: r.parked, edges: r.edges, poi: r.poi, lamps: r.lamps, foot: r.foot, urban: r.urban, surf: r.surf, sig: r.sig, spots: r.spots });
-      if (r.ground) g.add(this.mesh(r.ground, this.mat, false)); if (r.props) g.add(this.mesh(r.props, this.mat)); c.lod1 = r.lod1.map((m) => { if (!m) return null; const o = this.mesh(m, this.mat, true, true); g.add(o); return o; });
-      if (r.water) { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(r.water.pos, 3)); b.setIndex(new THREE.BufferAttribute(r.water.idx, 1)); const n = new Float32Array(r.water.pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; b.setAttribute('normal', new THREE.BufferAttribute(n, 3)); const w = new THREE.Mesh(b, this.water); w.position.y = -1.5; g.add(w); c.water = true; }
+      if (G.ground) g.add(this.mesh(G.ground, this.mat, false)); if (G.props) g.add(this.mesh(G.props, this.mat)); c.lod1 = G.lod1.map((m) => { if (!m) return null; const o = this.mesh(m, this.mat, true, true); g.add(o); return o; });
+      if (G.water) { const w = new THREE.Mesh(G.water, this.water); w.position.y = -1.5; g.add(w); c.water = true; }
       this.group.add(g); g.updateMatrixWorld(true); c.loaded = true; this.buildCollision(c); this.setMask(cx, cy, 255); this.lampsDirty = true; this.E.csm.dirty = true; for (const f of this.listeners) f('add', c);
-    });
+    } });
   }
   async loadDetail(c, k) {
     c.detail[k] = {}; const r = await this.ask(this.wOf(c.cx, c.cy), { type: 'detail', key: c.key, q: k }).catch(() => null); if (!r) return;
-    this.ready.push(() => { if (!c.loaded || !this.cells.has(c.key)) return; const D = c.detail[k]; if (!D) return; D.spots = r.spots; if (!r.mesh) { D.mesh = null; return; } D.mesh = this.mesh(r.mesh, this.mat, true, true); c.group.add(D.mesh); D.mesh.updateMatrixWorld(true); if (r.signs && r.sheets.length && (D.slots = this.signs.put(r.signs, r.sheets, () => { if (D.sign) D.sign.visible = true; }))) { D.sign = new THREE.Mesh(geo(r.signs), this.signs.mat); D.sign.receiveShadow = true; D.sign.visible = false; D.sign.matrixAutoUpdate = false; c.group.add(D.sign); D.sign.updateMatrixWorld(true); } if (c.lod1[k]) c.lod1[k].visible = false; });
+    const M0 = r.mesh && geo(r.mesh), S0 = r.mesh && r.signs && r.sheets.length ? geo(r.signs) : null;
+    this.ready.push({ geos: [M0, S0], run: () => { if (!c.loaded || !this.cells.has(c.key)) return false; const D = c.detail[k]; if (!D) return false; D.spots = r.spots; if (!r.mesh) { D.mesh = null; return; } D.mesh = this.mesh(M0, this.mat, true, true); c.group.add(D.mesh); D.mesh.updateMatrixWorld(true); if (S0 && (D.slots = this.signs.put(r.signs, r.sheets, () => { if (D.sign) D.sign.visible = true; }))) { D.sign = new THREE.Mesh(S0, this.signs.mat); D.sign.receiveShadow = true; D.sign.visible = false; D.sign.matrixAutoUpdate = false; c.group.add(D.sign); D.sign.updateMatrixWorld(true); } else if (S0) this.up.free(S0); if (c.lod1[k]) c.lod1[k].visible = false; } });
   }
-  dropDetail(c, k) { const D = c.detail[k]; if (c.lod1[k]) c.lod1[k].visible = true; for (const o of [D.mesh, D.sign]) if (o) { o.removeFromParent(); o.geometry.dispose(); } this.signs.drop(D.slots); c.detail[k] = null; }
-  unload(key, c) { for (let k = 0; k < 4; k++) if (c.detail[k]) this.dropDetail(c, k); c.group.traverse((o) => o.geometry?.dispose()); this.group.remove(c.group); this.cells.delete(key); this.setMask(c.cx, c.cy, 0); this.workers[this.wOf(c.cx, c.cy) % this.workers.length].postMessage({ type: 'drop', key }); this.lampsDirty = true; for (const f of this.listeners) f('remove', c); }
+  dropDetail(c, k) { const D = c.detail[k]; if (c.lod1[k]) c.lod1[k].visible = true; for (const o of [D.mesh, D.sign]) if (o) { o.removeFromParent(); this.up.free(o.geometry); } this.signs.drop(D.slots); c.detail[k] = null; }
+  unload(key, c) { for (let k = 0; k < 4; k++) if (c.detail[k]) this.dropDetail(c, k); c.group.traverse((o) => this.up.free(o.geometry)); this.group.remove(c.group); this.cells.delete(key); this.setMask(c.cx, c.cy, 0); this.workers[this.wOf(c.cx, c.cy) % this.workers.length].postMessage({ type: 'drop', key }); this.lampsDirty = true; for (const f of this.listeners) f('remove', c); }
   setMask(cx, cy, v) { this.mask.image.data[(cy + 128) * 256 + cx + 128] = v; this.mask.needsUpdate = true; }
 
   loadFar() {
-    if (this.farBusy) return; let bi = -1, bd = 16000; this.tiles.forEach(([x, y], i) => { const d = rectDist(this.pos.x, -this.pos.z, x * TILE, y * TILE, TILE); const T = this.farTiles.get(i); if (T) { if (d > 20000 && T.mesh) { T.mesh.removeFromParent(); T.mesh.geometry.dispose(); this.farTiles.delete(i); } return; } if (d < bd) { bd = d; bi = i; } }); if (bi < 0) { this.farDone = true; return; }
+    if (this.farBusy) return; let bi = -1, bd = 16000; this.tiles.forEach(([x, y], i) => { const d = rectDist(this.pos.x, -this.pos.z, x * TILE, y * TILE, TILE); const T = this.farTiles.get(i); if (T) { if (d > 20000 && T.mesh) { T.mesh.removeFromParent(); this.up.free(T.mesh.geometry); this.farTiles.delete(i); } return; } if (d < bd) { bd = d; bi = i; } }); if (bi < 0) { this.farDone = true; return; }
     this.farDone = false; this.farBusy = true; this.farTiles.set(bi, {}); const min = bd > 9000 ? 26 : bd > 5000 ? 14 : 0;
-    this.ask(bi, { type: 'far', i: bi, min }).then((r) => { this.ready.push(() => { this.farBusy = false; if (!r.mesh) return; const m = this.mesh(r.mesh, this.farMat, false, true); m.receiveShadow = false; m.position.set((r.tx + 0.5) * TILE, 0, -(r.ty + 0.5) * TILE); m.updateMatrix(); m.userData = { cx: r.tx * 4 + 128, cy: r.ty * 4 + 128 }; this.group.add(m); m.updateMatrixWorld(true); this.farTiles.get(bi).mesh = m; }); }).catch(() => { this.farBusy = false; });
+    this.ask(bi, { type: 'far', i: bi, min }).then((r) => { const F = r.mesh && geo(r.mesh); this.ready.push({ geos: [F], run: () => { this.farBusy = false; if (!F) return; const m = this.mesh(F, this.farMat, false, true); m.receiveShadow = false; m.position.set((r.tx + 0.5) * TILE, 0, -(r.ty + 0.5) * TILE); m.updateMatrix(); m.userData = { cx: r.tx * 4 + 128, cy: r.ty * 4 + 128 }; this.group.add(m); m.updateMatrixWorld(true); this.farTiles.get(bi).mesh = m; } }); }).catch(() => { this.farBusy = false; });
   }
 
   // Lampadaires : grille de 128 × 128 cases de 16 m recentrée tous les 128 m
