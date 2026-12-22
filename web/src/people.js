@@ -4,6 +4,7 @@ import { Fn, attribute, cameraViewMatrix, float, fract, mix, normalize, position
 import { Mesh } from './mesh.js';
 import { CELL, G, hash } from './shared.js';
 import { lampAt } from './engine.js';
+import { TAG, shutAt } from './hours.js';
 import { face, helmet, scalp, veil } from './head.js';
 
 // Matières (mat.x) : 0 couleur fixe, 10 haut, 11 bas, 12 peau, 13 cheveux, 14 tissu secondaire, 15 brillant fixe. Membres (mat.y) : voir PART.
@@ -205,7 +206,7 @@ export class People {
   spots(pos, dt, hour) {
     const food = crowdAt(hour, true) * this.life.density, day = crowdAt(hour, false) * this.life.density, t = this.time;
     for (const c of this.world.cells.values()) { if (!c.loaded) continue; const gx = (c.cx + 0.5) * CELL, gz = -(c.cy + 0.5) * CELL; if (Math.abs(gx - pos.x) > 240 || Math.abs(gz - pos.z) > 240) continue;
-      for (let k = -1; k < 4; k++) { const S = k < 0 ? c.spots : c.detail[k]?.spots; if (!S) continue; for (let i = 0; i < S.length; i += 8) { const x = gx + S[i], z = gz + S[i + 2], dx = x - pos.x, dz = z - pos.z, d2 = dx * dx + dz * dz; if (d2 > 9800) continue; const sd = S[i + 6], kind = S[i + 7]; if (fract1(sd * 97.3) > (kind === 1 ? food : kind === 2 ? Math.min(1, food + 0.35) : day)) continue; const pose = S[i + 4], a = S[i + 3], ph = t + sd * 50; const va = S[i + 5] >= 0 ? S[i + 5] : WALKERS[Math.floor(fract1(sd * 31.7) * WALKERS.length)]; this.put(va === 6 && pose !== POSE.look ? 2 : va, Math.sqrt(d2), x, S[i + 1], z, a, x, z, a, SHIRT[Math.floor(fract1(sd * 13.9) * SHIRT.length)], sd, ph, ph - dt, pose, 0.93 + fract1(sd * 5.7) * 0.12, 0); } } }
+      for (let k = -1; k < 4; k++) { const S = k < 0 ? c.spots : c.detail[k]?.spots; if (!S) continue; for (let i = 0; i < S.length; i += 8) { const x = gx + S[i], z = gz + S[i + 2], dx = x - pos.x, dz = z - pos.z, d2 = dx * dx + dz * dz; if (d2 > 9800) continue; const sd = S[i + 6], tk = S[i + 7], kind = tk % 16, tg = (tk - kind) / 16; if (tg && shutAt(Math.floor((tg - TAG) / 8), (tg - TAG) % 8, hour) > 0.4) continue; if (fract1(sd * 97.3) > (kind === 1 ? food : kind === 2 ? Math.min(1, food + 0.35) : day)) continue; const pose = S[i + 4], a = S[i + 3], ph = t + sd * 50; const va = S[i + 5] >= 0 ? S[i + 5] : WALKERS[Math.floor(fract1(sd * 31.7) * WALKERS.length)]; this.put(va === 6 && pose !== POSE.look ? 2 : va, Math.sqrt(d2), x, S[i + 1], z, a, x, z, a, SHIRT[Math.floor(fract1(sd * 13.9) * SHIRT.length)], sd, ph, ph - dt, pose, 0.93 + fract1(sd * 5.7) * 0.12, 0); } } }
   }
   /** petites bandes d'oiseaux au sol, qui s'envolent quand on approche */
   birds(pos, dt, player) {

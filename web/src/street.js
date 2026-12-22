@@ -26,6 +26,9 @@ const POSE = { sit: 1, eat: 2, phone: 3, talk: 4, work: 5, look: 6, photo: 7 };
 export class Street {
   /** at(x, z) → true si le point est un trottoir ou une place libre */
   constructor(m, at) { this.m = m; this.at = at; this.out = []; this.used = []; }
+  /** entre open et shut, tout ce qui est posé appartient à une boutique et suit ses horaires */
+  open(tag) { this.tg = tag; this.q0 = this.m.n; this.o0 = this.out.length; }
+  shut() { this.m.tag(this.q0, this.tg); for (let i = this.o0; i < this.out.length; i += 8) this.out[i + 7] += 16 * this.tg; }
   /** une personne immobile ; kind 1 : client de restauration, 2 : personnel, 0 : autre */
   man(p, y, a, pose, kind, sd, va = -1) { this.out.push(p[0], y, p[2], a, pose, va, sd, kind); }
   free(w, u, d) { const p = w.pt(u, 0, d); return this.at(p[0], p[2]); }

@@ -1,6 +1,7 @@
 // Shaders WGSL : surface unique du monde statique, ciel, éclairage des lampadaires.
 import { wgsl, wgslFn } from 'three/tsl';
 import { M, STYLES, SHUTTERS } from './mats.js';
+import { SHUT_WGSL } from './hours.js';
 
 const f = (v) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
 export const SIZES = [5, 6, 2.4, 3, 3.6, 4, 4, 3, 3, 4, 2.4, 4, 1.2, 2, 1, 5, 1.6, 1.92];
@@ -74,11 +75,18 @@ const TSZ = array<f32, ${SIZES.length}>(${SIZES.map(f).join(', ')});
 const SHUT = array<vec3<f32>, ${SHUTTERS.length}>(${SHUTTERS.map((c) => `vec3<f32>(${[16, 8, 0].map((k) => f((((c >> k) & 255) / 255) ** 2.2)).join(', ')})`).join(', ')});
 `);
 
+const shutters = wgsl(`${SHUT_WGSL}
+fn slats(uv: vec2<f32>, fw: vec2<f32>, r: f32) -> vec4<f32> { // rideau métallique : lames de 9 cm, teinte galvanisée ou peinte
+  let y = uv.y / 0.09; let fy = clamp(fw.y / 0.09, 0.0, 1.0); let t = fract(y); var c = vec3<f32>(0.36, 0.38, 0.39); if (r > 0.86) { c = vec3<f32>(0.09, 0.2, 0.3); } else if (r > 0.74) { c = vec3<f32>(0.42, 0.38, 0.29); } else if (r > 0.64) { c = vec3<f32>(0.12, 0.24, 0.18); }
+  return vec4<f32>(c * mix(mix(0.5, 1.08, t), 0.8, fy) * (0.86 + 0.24 * vn(uv * vec2<f32>(0.9, 0.35) + r * 40.0)), mix(0.5, 0.1, t) * (1.0 - fy));
+}
+`);
+
 /**
  * Surface du monde. Sortie : colonnes = [albédo, rugosité], [normale monde, métal], [émission, occlusion], [ , , , opacité].
  */
 export const surface = wgslFn(`
-fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32>, sN: sampler, wp: vec3<f32>, n0: vec3<f32>, uv: vec2<f32>, tint: vec4<f32>, mt: vec4<f32>, eye: vec3<f32>, night: f32, time: f32, wet: f32) -> mat4x4<f32> {
+fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32>, sN: sampler, wp: vec3<f32>, n0: vec3<f32>, uv: vec2<f32>, tint: vec4<f32>, mt: vec4<f32>, eye: vec3<f32>, night: f32, time: f32, wet: f32, hour: f32) -> mat4x4<f32> {
   let id = i32(round(mt.x)); let sty = i32(round(mt.y)); let seed = round(mt.z); let flag = i32(round(mt.w));
   let N = normalize(n0); let V = normalize(eye - wp); let dist = distance(eye, wp);
   var T = vec3<f32>(1.0, 0.0, 0.0); if (abs(N.y) < 0.98) { T = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), N)); } let B = cross(N, T);
@@ -128,12 +136,14 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
   } else if (id == ${M.glass}) {
     let r = h11(seed * 1.93 + 0.7); let d = vec3<f32>(-Vt.x, -Vt.y, Vt.z); let shop = select(0.0, 1.0, sty == 2); var c = room(uv + vec2<f32>(select(r * 3.0, 0.0, sty == 2), 0.0), d, seed, select(vec3<f32>(3.6 + r, 2.9, 3.5), vec3<f32>(5.4, 3.4, 6.5), sty == 2), select(0.0, f32(max(flag, 16) - 15), sty == 2), time) * 0.2; metal = 0.3; rough = 0.05;
     let lit = select(select(0.0, 1.0, h11(seed * 5.7) < 0.45), 1.0, sty == 2 && r < 0.86); if (sty == 0 && r < 0.45) { let open = 0.25 + 0.5 * h11(seed * 3.1); if (fract(uv.x * 0.9) < open || r < 0.2) { c = mix(vec3<f32>(0.5, 0.46, 0.38), vec3<f32>(0.22, 0.27, 0.32), h11(seed * 2.2)) * (0.42 + 0.14 * sin(uv.x * 70.0)); metal = 0.0; rough = 0.35; } }
-    alb = c; let warm = mix(vec3<f32>(1.0, 0.68, 0.38), vec3<f32>(0.88, 0.94, 1.0), step(0.6, h11(seed * 8.1))); em = c * warm * lit * (night * 3.6 + shop * 2.6); let jit = (vec2<f32>(h11(seed * 7.0), h11(seed * 11.0)) - 0.5) * 0.02; nor = normalize(N + T * jit.x + B * jit.y);
+    alb = c; let warm = mix(vec3<f32>(1.0, 0.68, 0.38), vec3<f32>(0.88, 0.94, 1.0), step(0.6, h11(seed * 8.1))); let ty = f32(max(flag, 16) - 16); let kv = seed - floor(seed / 8.0) * 8.0; var closed = 0.0; if (sty == 2) { closed = shutAt(ty, kv, hour); } em = c * warm * lit * (night * 3.6 + shop * 2.6) * (1.0 - 0.94 * closed); let jit = (vec2<f32>(h11(seed * 7.0), h11(seed * 11.0)) - 0.5) * 0.02; nor = normalize(N + T * jit.x + B * jit.y);
+    if (closed > 0.0 && ty != 9.0 && ty != 13.0 && !(ty == 3.0 && kv < 4.0) && uv.y > 3.6 * (1.0 - closed)) { let s = slats(uv, fw, h11(seed * 3.7 + 0.3)); alb = s.rgb; em = vec3<f32>(0.0); metal = 0.15; rough = 0.45; nor = normalize(N + B * s.a); }
   } else if (id == ${M.shopfront}) {
     if (sty == 1) { let u = fract(uv.x / 6.2) * 6.2; let col = max(band(u, 0.0, 0.42, fw.x), band(u, 5.9, 6.2, fw.x)); let beam = smoothstep(3.3, 3.4, uv.y); let c = room(vec2<f32>(uv.x, uv.y), vec3<f32>(-Vt.x, -Vt.y, Vt.z), floor(uv.x / 6.2) + seed, vec3<f32>(6.2, 3.6, 4.3), 1.0 + floor(h11(floor(uv.x / 6.2) * 3.3 + seed) * 13.9), time); alb = mix(c * 0.42 + base * 0.06, base * 0.9, max(col, beam)); em = c * vec3<f32>(1.0, 0.75, 0.45) * night * 1.1 * (1.0 - max(col, beam)); rough = 0.8; }
     else if (sty == 5) { let u = fract(uv.x / 6.0) * 6.0; let col = max(band(u, 0.0, 0.45, fw.x), smoothstep(3.0, 3.1, uv.y)); let c = room(uv, vec3<f32>(-Vt.x, -Vt.y, Vt.z), floor(uv.x / 6.0) + seed, vec3<f32>(6.0, 3.4, 7.0), 2.0, time); alb = mix(c * 0.4, base * 0.85, col); em = c * (0.12 + night * 1.1) * (1.0 - col); rough = 0.85; }
     else if (sty == 4) { let u = fract(uv.x / 6.6) * 6.6; let col = band(u, 0.0, 0.5, fw.x); alb = mix(base * 0.2, base * 0.85, col); em = vec3<f32>(0.8, 0.95, 1.0) * 0.16 * night * (1.0 - col); rough = 0.9; }
     else { let bw = select(5.2, 3.2, sty == 3); let i = floor(uv.x / bw); let u = fract(uv.x / bw) * bw; let r = h21(vec2<f32>(i, seed)); let fr = max(1.0 - band(u, 0.1, bw - 0.1, fw.x), band(fract(uv.x / 1.6), 0.0, 0.04, fw.x / 1.6)); let c = room(uv, vec3<f32>(-Vt.x, -Vt.y, Vt.z), seed + i, vec3<f32>(bw, 4.4, 5.0), select(1.0 + floor(r * 13.9), 0.0, sty == 3), time); alb = mix(c * 0.24, vec3<f32>(0.2), fr); rough = 0.1; metal = 0.3 * (1.0 - fr); em = c * mix(vec3<f32>(1.0, 0.8, 0.55), vec3<f32>(0.9, 0.95, 1.0), r) * (1.0 - fr) * (night * select(1.7, 0.55, sty == 3) + select(0.28, 0.12, sty == 3)) * select(1.0, 1.0 - 0.55 * smoothstep(3.0, 11.0, uv.y), sty == 3);
+      if (sty == 0) { let cl = shutAt(floor(r * 13.9), floor(fract(r * 53.0) * 8.0), hour); if (cl > 0.0 && uv.y < 3.3 && uv.y > 3.3 * (1.0 - cl)) { let s = slats(uv, fw, fract(r * 17.0)); alb = mix(s.rgb, vec3<f32>(0.2), 1.0 - band(u, 0.1, bw - 0.1, fw.x)); em = vec3<f32>(0.0); rough = 0.45; metal = 0.1; nor = normalize(N + B * s.a); } }
       if (sty == 0 && uv.y > 3.3 && uv.y < 4.1) { let sc = vec3<f32>(h11(r * 9.0 + 0.1), h11(r * 19.0), h11(r * 29.0)); alb = mix(vec3<f32>(0.4), sc, 0.55) * 0.6; em = alb * night * 0.8; rough = 0.5; metal = 0.0; } }
   } else if (id == ${M.goods}) { // marchandises : 0 fruits, 1 fleurs, 2 vêtements pendus, 3 babioles, 4 ardoise, 5 cuisine d'échoppe
     let px = max(fw.x, fw.y); rough = 0.6;
@@ -163,7 +173,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
   // Relief filtré au loin, pour ne pas scintiller
   nor = normalize(mix(nor, N, smoothstep(60.0, 260.0, dist))); if (id < 18) { rough = mix(rough, max(rough, 0.75), smoothstep(40.0, 200.0, dist) * (1.0 - wet)); }
   return mat4x4<f32>(vec4<f32>(max(alb, vec3<f32>(0.0)), clamp(rough, 0.03, 1.0)), vec4<f32>(nor, metal), vec4<f32>(em, ao), vec4<f32>(1.0));
-}`, [common]);
+}`, [common, shutters]);
 
 /** Lumière des lampadaires : grille de 16 m autour du joueur, deux lampes par case. Renvoie l'éclairement (couleur). */
 export const lampLight = wgslFn(`

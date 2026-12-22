@@ -1,15 +1,17 @@
 // Rendu : WebGPU, ciel, soleil et ombres, occlusion, agrandissement temporel, halo, étalonnage.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cameraPosition, cameraViewMatrix, packNormalToRGB, unpackRGBToNormal, float, fog, fract, luminance, max, mix, mrt, normalView, normalize, output, pass, positionLocal, positionView, positionWorld, renderGroup, renderOutput, rtt, sampler, screenUV, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { Fn, attribute, cameraPosition, cameraViewMatrix, packNormalToRGB, unpackRGBToNormal, float, fog, fract, luminance, max, mix, mrt, normalView, normalize, output, pass, positionLocal, positionView, positionWorld, renderGroup, renderOutput, rtt, sampler, screenUV, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, velocity, wgslFn } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { Cascades } from './cascades.js';
 import { cloudFn, lampLight, skyFn, surface } from './shaders.js';
+import { SHUT_WGSL, TAG } from './hours.js';
+import { M } from './mats.js';
 
 export const U = {
   sun: uniform(new THREE.Vector3(0.4, 0.8, 0.3)), sunN: uniform(new THREE.Vector3(0.4, 0.8, 0.3)), zen: uniform(new THREE.Color()), hor: uniform(new THREE.Color()), glow: uniform(new THREE.Color()), lit: uniform(new THREE.Color()), shade: uniform(new THREE.Color()),
-  night: uniform(0), time: uniform(0), wet: uniform(0), haze: uniform(1), cover: uniform(0.46), lampOrg: uniform(new THREE.Vector2()), sunCol: uniform(new THREE.Color()), ground: uniform(new THREE.Color()),
+  night: uniform(0), hour: uniform(12), time: uniform(0), wet: uniform(0), haze: uniform(1), cover: uniform(0.46), lampOrg: uniform(new THREE.Vector2()), sunCol: uniform(new THREE.Color()), ground: uniform(new THREE.Color()),
 };
 for (const k in U) U[k].setGroup(renderGroup); // une seule copie par rendu, et non une par objet
 export const lampTex = new THREE.DataTexture(new Float32Array(256 * 128 * 4), 256, 128, THREE.RGBAFormat, THREE.FloatType); lampTex.needsUpdate = true;
@@ -83,7 +85,7 @@ export function setTimeOfDay(E, h) {
   U.lit.value.copy(m(C(0.05, 0.045, 0.05), C(1.55, 1.52, 1.48), C(1.5, 0.78, 0.5))); U.shade.value.copy(m(C(0.02, 0.02, 0.028), C(0.6, 0.68, 0.8), C(0.42, 0.32, 0.4))); U.ground.value.copy(m(C(0.03, 0.026, 0.022), C(0.3, 0.29, 0.26), C(0.24, 0.17, 0.13)));
   // Couverture nuageuse : 0 éclaircies, 1 ciel bouché ; la pluie assombrit encore
   const W = E.weather ?? { grey: 0, rain: 0 }, gr = W.grey, dim = 1 - 0.42 * W.rain; const greyOf = (c, k) => { const l = c.r * 0.25 + c.g * 0.6 + c.b * 0.15; c.lerp(new THREE.Color(l * 0.94, l, l * 1.04), k * gr).multiplyScalar(1 - (1 - dim) * gr); }; greyOf(U.zen.value, 0.8); greyOf(U.hor.value, 0.7); greyOf(U.lit.value, 0.8); greyOf(U.shade.value, 0.6); U.lit.value.multiplyScalar(1 - 0.38 * gr); U.glow.value.multiplyScalar(1 - 0.92 * gr); U.cover.value = 0.46 + 0.32 * gr; U.wet.value = W.rain; const sunK = Math.max(0, 1 - 1.02 * gr);
-  U.night.value = night; const isDay = y > 0.0; const ls = isDay ? s : new THREE.Vector3(-0.45, 0.72, 0.4).normalize(); U.sun.value.copy(s); U.sunN.value.copy(ls);
+  U.night.value = night; U.hour.value = h; const isDay = y > 0.0; const ls = isDay ? s : new THREE.Vector3(-0.45, 0.72, 0.4).normalize(); U.sun.value.copy(s); U.sunN.value.copy(ls);
   E.sun.color.copy(isDay ? C(1, 0.955, 0.87).lerp(C(1, 0.52, 0.24), low) : C(0.55, 0.65, 1)); E.sun.intensity = isDay ? 5.6 * THREE.MathUtils.smoothstep(y, 0, 0.3) + 0.25 * low : 0.035; E.sun.intensity *= isDay ? sunK : 1; U.sunCol.value.copy(E.sun.color).multiplyScalar(E.sun.intensity);
   E.sun.position.copy(ls).multiplyScalar(500); E.sun.target.position.set(0, 0, 0); E.scene.environmentIntensity = 0.72 + 0.28 * night + 0.5 * gr; E.renderer.toneMappingExposure = 0.92 + night * 0.75; if (E.csm) E.csm.dirty = true; E.updateEnv(); E.night = night; E.hour = h;
 }
@@ -106,14 +108,15 @@ export async function loadLayers(base, onStep) {
   A.needsUpdate = B.needsUpdate = true; return { A, B };
 }
 
+const shutAt = wgslFn(SHUT_WGSL);
 export const lampAt = (n) => lampLight({ g: texture(lampTex), wp: positionWorld, n, org: U.lampOrg, night: U.night });
 
 export function worldMaterial(layers, { far = false, maskTex = null } = {}) {
   const m = new THREE.MeshStandardNodeMaterial(); const tint = varying(attribute('tint', 'vec4')), mt = varying(attribute('mat', 'vec4').mul(255)); 
-  const nrm = varying(attribute('normal', 'vec3')); const s = surface({ tA: texture(layers.A), sA: sampler(texture(layers.A)), tN: texture(layers.B), sN: sampler(texture(layers.B)), wp: positionWorld, n0: nrm, uv: uv(), tint, mt, eye: cameraPosition, night: U.night, time: U.time, wet: U.wet }).toVar();
+  const nrm = varying(attribute('normal', 'vec3')); const s = surface({ tA: texture(layers.A), sA: sampler(texture(layers.A)), tN: texture(layers.B), sN: sampler(texture(layers.B)), wp: positionWorld, n0: nrm, uv: uv(), tint, mt, eye: cameraPosition, night: U.night, time: U.time, wet: U.wet, hour: U.hour }).toVar();
   const alb = s.element(0), nn = s.element(1), em = s.element(2); m.colorNode = alb.rgb; m.roughnessNode = alb.a; m.metalnessNode = nn.a; m.normalNode = normalize(cameraViewMatrix.mul(vec4(nn.xyz, 0)).xyz); m.aoNode = em.a; m.emissiveNode = em.rgb.add(alb.rgb.mul(lampAt(nn.xyz)));
   if (!far) { // toiles, stores et vêtements pendus : léger mouvement d'air
-    const cloth = attribute('mat', 'vec4').w.mul(255).round().equal(3); const w = sin(U.time.mul(2.1).add(positionLocal.x.mul(1.9)).add(positionLocal.z.mul(1.6))).mul(0.022).add(sin(U.time.mul(3.7).add(positionLocal.x.mul(4.3)).add(positionLocal.y.mul(3))).mul(0.011)); m.positionNode = positionLocal.add(attribute('normal', 'vec3').mul(cloth.select(w, 0))); }
+    const tag = attribute('mat', 'vec4').w.mul(255).round(), cloth = tag.equal(3); const w = sin(U.time.mul(2.1).add(positionLocal.x.mul(1.9)).add(positionLocal.z.mul(1.6))).mul(0.022).add(sin(U.time.mul(3.7).add(positionLocal.x.mul(4.3)).add(positionLocal.y.mul(3))).mul(0.011)); /* étals, tables et chevalets rentrés à la fermeture */ const q = tag.sub(TAG), own = q.greaterThanEqual(0).and(q.lessThan(112)).and(attribute('mat', 'vec4').x.mul(255).round().notEqual(M.light)); const gone = own.and(shutAt({ t: q.div(8).floor(), k: q.mod(8), h: U.hour }).greaterThan(0.5)); m.positionNode = positionLocal.add(attribute('normal', 'vec3').mul(cloth.select(w, 0))).sub(vec3(0, gone.select(80, 0), 0)); }
   if (far) { const cell = attribute('tint', 'vec4').w.mul(255); const o = uniform(new THREE.Vector2()).onObjectUpdate(({ object }, self) => self.value.set(object.userData.cx ?? 0, object.userData.cy ?? 0)); const c = o.add(vec2(cell.mod(4), cell.div(4).floor())).add(0.5).div(256); const on = texture(maskTex, c).level(0).r; m.positionNode = on.greaterThan(0.5).select(vec3(0, -900, 0), positionLocal); }
   return m;
 }

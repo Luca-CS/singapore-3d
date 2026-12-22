@@ -10,6 +10,8 @@ export class Mesh {
     this.pos[a] = x; this.pos[a + 1] = y; this.pos[a + 2] = z; this.nor[b] = nx * 127; this.nor[b + 1] = ny * 127; this.nor[b + 2] = nz * 127; this.uv[n * 2] = u; this.uv[n * 2 + 1] = w;
     this.col[b] = (c >> 16) & 255; this.col[b + 1] = (c >> 8) & 255; this.col[b + 2] = c & 255; this.col[b + 3] = 255; this.mat[b] = m; this.mat[b + 1] = s; this.mat[b + 2] = r; this.mat[b + 3] = f; return n;
   }
+  /** marque les sommets ajoutés depuis q */
+  tag(q, f) { for (let i = q; i < this.n; i++) this.mat[i * 4 + 3] = f; }
   tri(a, b, c) { this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c; }
   /** quad quelconque, sommets dans le sens trigonométrique vus de face. uv : [u0, v0, u1, v1] */
   quad(p, n, uv, c, m, s = 0, r = 0, f = 0) {
