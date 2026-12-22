@@ -309,8 +309,11 @@ Les tuiles qui quittent la sélection perdent toutes leur collision dans la mêm
 ### À-coups en roulant
 - **Causes** : une matière compilée par enseigne (jusqu'à 670 ms) et des tampons entiers renvoyés à chaque image (2,4 Mo).
 - **Correction** : une seule matière d'enseigne, tous les shaders préparés derrière l'écran de chargement, envois partiels (21 Ko).
+- **Deuxième passe** : un shader échappait à la préparation (la ville lointaine, qui ne reçoit pas d'ombres, est une variante à part) et bloquait la carte 380 ms au départ. L'ancien contrôle ne voyait que le temps JavaScript ; `uploads.mjs` liste maintenant tous les shaders créés après le départ.
+- **Enseignes** : 88 copies d'images dans une seule image, avec attente entre deux files de la carte. Elles partent en pixels bruts, une planche par image.
+- **Mesuré à Orchard** : pire image de 244 à 19 ms.
 
 ### Limites connues
-- Un à-coup de 60 à 120 ms peut se produire au tout début d'une partie.
+- Une image isolée de 50 ms peut encore se produire au tout début d'une partie.
 - Marina South et The Float sont des chantiers dans OpenStreetMap : sol brun.
 - Les intérieurs, les personnages et les voitures sont volontairement simples.

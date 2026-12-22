@@ -22,13 +22,14 @@ export class Signs {
     this.E = E; this.free = Array.from({ length: n }, (_, i) => n - 1 - i); const t = (this.tex = new THREE.DataArrayTexture(new Uint8Array(1024 * 256 * 4 * n), 1024, 256, n)); t.name = 'enseignes'; t.format = THREE.RGBAFormat; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; E.renderer.initTexture(t); t.image.data = null; this.gpu = E.renderer.backend.get(t).texture;
     const m = (this.mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.5, alphaTest: 0.45 })); const c = texture(t, uv()).depth(varying(attribute('mat', 'vec4').x.mul(255)).round().toInt()); m.colorNode = c; m.emissiveNode = c.rgb.mul(U.night.mul(1.1).add(0.03)).add(c.rgb.mul(lampAt(vec3(0, 1, 0)).mul(0.4)));
   }
-  /** pose les planches (niveaux de détail compris) et renvoie les couches prises, ou null s'il n'en reste plus */
-  put(g, sheets) {
-    const n = sheets.length; if (this.free.length < n) return null; const s = Array.from({ length: n }, () => this.free.pop()); const q = this.E.renderer.backend.device.queue;
-    sheets.forEach((lv, i) => lv.forEach((im, l) => { if (l < this.gpu.mipLevelCount) q.copyExternalImageToTexture({ source: im }, { texture: this.gpu, mipLevel: l, origin: [0, 0, s[i]] }, [im.width, im.height]); im.close(); }));
+  /** réserve une couche par planche (pixels bruts, niveaux de détail à la suite) ; l'envoi se fait dans tick(), done() à la fin */
+  put(g, sheets, done) {
+    const n = sheets.length; if (this.free.length < n) return null; const s = Array.from({ length: n }, () => this.free.pop()); sheets.forEach((d, i) => (this.todo ??= []).push({ s: s[i], d, done: i === n - 1 ? done : null }));
     for (let v = 0; v < g.uv.length / 2; v++) { const l = Math.min(n - 1, Math.floor(g.uv[v * 2 + 1])); g.uv[v * 2 + 1] -= l; g.mat[v * 4] = s[l]; } return s;
   }
-  drop(s) { if (s) this.free.push(...s); }
+  /** envoie au plus n planches à la carte graphique */
+  tick(n) { const q = this.E.renderer.backend.device.queue; while (n-- > 0 && this.todo?.length) { const { s, d, done } = this.todo.shift(); for (let l = 0, o = 0, w = 1024, h = 256; l < this.gpu.mipLevelCount && o < d.length; l++) { q.writeTexture({ texture: this.gpu, mipLevel: l, origin: [0, 0, s] }, d, { offset: o, bytesPerRow: w * 4, rowsPerImage: h }, [w, h]); o += w * h * 4; w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); } done?.(); } }
+  drop(s) { if (!s) return; if (this.todo?.length) this.todo = this.todo.filter((t) => !s.includes(t.s)); this.free.push(...s); }
 }
 
 /** Pluie : traits instanciés dans une boîte qui suit la caméra. */
