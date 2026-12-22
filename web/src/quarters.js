@@ -16,9 +16,11 @@ const Q = [
 const GODOWNS = new Set([45070947, 45098752, 172597222, 172597223, 172597227, 9573321, 9573323]);
 // Ensemble de CHIJMES : ailes blanches basses, toits de tuiles. [hauteur, niveaux]
 const CONVENT = new Map([[97666815, [9.5, 2]], [97666816, [11.5, 3]], [97666817, [12, 2]], [183319245, [12.5, 3]], [183320721, [13, 3]]]);
+// La ville lointaine n'a que des numéros abrégés (modulo 60000) : on vérifie aussi l'endroit.
+const near = (b, e, n) => Math.hypot(b.e - e, b.n - n) < 260, short = (it) => new Map([...it].map(([k, v]) => [k % 60000, v])), G2 = short([...GODOWNS].map((k) => [k, 1])), C2 = short(CONVENT);
 export function adapt(b) {
-  const c = CONVENT.get(b.id);
-  if (GODOWNS.has(b.id)) { b.k = KIND.shophouse; b.h = 10.2; b.lv = 2; b.rs = 3; b.rh = 0; b.col = null; b.quay = true; }
+  const c = near(b, 115, 1230) ? C2.get(b.id % 60000) : null;
+  if (near(b, -580, 715) && G2.has(b.id % 60000)) { b.k = KIND.shophouse; b.h = 10.2; b.lv = 2; b.rs = 3; b.rh = 0; b.col = null; b.quay = true; }
   else if (c) { b.k = KIND.colonial; [b.h, b.lv] = c; b.rs = 3; b.rh = 0; b.col = null; }
   else if (b.lv >= 1 && b.lv <= 4 && b.h > 11 && b.h <= 26 && !(b.mh > 0) && b.h / b.lv > 5.6 && (b.k === KIND.low || b.k === KIND.condo || b.k === KIND.office || b.k === KIND.colonial) && !/church|temple|mosque|terminal|station|hall|stadium|arena/i.test(b.name ?? '')) b.h = b.lv * 4.3 + 1.4; // hauteur OSM incompatible avec le nombre d'étages
   return b;

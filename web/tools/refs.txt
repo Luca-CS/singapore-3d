@@ -69,3 +69,22 @@ people|4|Orchard Road
 chinatown|4|Chinatown, Singapore
 bungalow|3|Black and white bungalows;Black and White bungalows in Singapore;Bungalows in Singapore
 fiveway|3|Five-foot ways in Singapore;Five foot way;Five-foot way
+# deuxième série : tours secondaires du centre
+marinaone|3|Marina One, Singapore;Marina One
+statecourts|3|State Courts Towers;State Courts, Singapore;State Courts Singapore
+onegeorge|3|One George Street, Singapore;One George Street
+oneshenton|3|One Shenton Way;One Shenton
+vshenton|3|V on Shenton
+ouedowntown|3|OUE Downtown;DBS Building Tower One;DBS Building
+samsunghub|3|Samsung Hub, Singapore;Samsung Hub
+springleaf|3|Springleaf Tower
+ntuc|3|One Marina Boulevard;NTUC Centre
+collyer|3|Hitachi Tower, Singapore;16 Collyer Quay;Chevron House, Singapore;Chevron House (Singapore)
+hongleong|3|Hong Leong Building, Singapore;Hong Leong Building
+rafflescity|3|Raffles City Singapore;Raffles City, Singapore
+altez|3|Altez;Icon Loft;Sky Suites @ Anson
+sgx|3|SGX Centre;Singapore Exchange
+duotower|3|Duo (building);DUO, Singapore;Duo Singapore
+wisma|3|Wisma Atria;Mandarin Orchard Singapore;Paragon, Singapore
+plq|3|Paya Lebar Quarter;Paya Lebar Central
+novena|3|Novena Square;Square 2, Singapore;Novena, Singapore

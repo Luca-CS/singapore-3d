@@ -5,6 +5,7 @@ import { M, STYLES } from './mats.js';
 import { KIND, hash } from './shared.js';
 import { FOODY, shopAt } from './street.js';
 import { skinned } from './towers.js';
+import { dressOf, highrise } from './offices.js';
 import { quarterOf, shutterOf, hdbOf } from './quarters.js';
 
 const pick = (a, h) => a[Math.min(a.length - 1, Math.floor(h * a.length))];
@@ -113,6 +114,8 @@ export function building(m, b, lod, signs, street = null) {
   } else { flatCap(m, b.p, b.holes, top - par, rcol ?? pick(ROOFC.flat, S(6)), M.flatroof, 0, seed); if (b.rs === 6) dome(m, b, top, rcol); }
 
   // Murs
+  const bas = b.hawker || b.h > 45 || b.h < 9.5 ? 0 : k === KIND.low && S(9) < 0.62 ? 1 : k === KIND.mall && S(9) < 0.75 ? 2 : 0; const hi = (b.h > 18 || bas) && H > (bas ? 9 : 12) && !b.holes.length && area > 90 && !rf && b.rs !== 6 && (bas || k === KIND.glass || k === KIND.office || (k === KIND.condo && tall && S(9) < 0.6)) ? dressOf(S, k === KIND.condo, b.col, bas) : null; const hy = base || Math.min(gh, H * 0.4);
+  if (hi) { if (!base) for (const w of walls) { if (w.len < 0.05) continue; const c = { b, m, w, lod, wall: hi.c, trim, acc, seed, S, nf, fh, gh: hy, base, top, y1: top, par: 0, yOf, signs, area, st, si, front, street }; if (w.len < 1.3) w.face(m, 0, w.len, 0, hy, 0, hi.c, M.plaster, 0, seed); else if (bas === 1 && !w.front) w.face(m, 0, w.len, 0, hy, 0, hi.c, M.facade, hi.st ?? 0, seed, 0, [0, 0, Math.max(1, Math.round(w.len / hi.bay)), 1]); else if (k === KIND.office || bas) lod ? w.face(m, 0, w.len, 0, hy, 0, 0xcfc9be, M.shopfront, 0, seed, 0, [0, 0, w.len, hy]) : shopfronts(c, 0, w.len, 0.14, hy); else hallOf(c); } highrise(m, b, lod, hy, S, area, hi); if (bas === 2 && front && front.len > 24 && b.h > 14 && !base) { const u = front.len * 0.3; front.block(m, u, u + 9, hy + 1.6, hy + 7, 0, 0.9, 0xffffff, M.screen, 0, seed); } if (!lod && !base && front && b.name && k !== KIND.glass && front.len > 10) { const l = Math.min(7, front.len * 0.35); signs?.(front, front.len / 2 - l, front.len / 2 + l, hy - 0.1, hy + 0.95, 0.95, b.name, 1, seed); } return; }
   for (const w of walls) {
     if (w.len < 0.05) continue; const y1 = rf ? top - (b.rh || 0) : top; let y0 = base;
     if (w.nb) { if (w.nb >= y1 - 0.3) { gable(m, w, rf, y1, wall, seed); continue; } w.face(m, 0, w.len, w.nb - 0.1, y1, 0, k === KIND.glass ? wall : mixc(wall, 0xd8d4ca, 0.35), k === KIND.glass ? M.curtain : M.plaster, si, seed); gable(m, w, rf, y1, wall, seed); if (par && lod === 0) parapet(m, w, y1, par, trim); continue; }
@@ -150,17 +153,22 @@ function rooftop(m, b, y, S, seed, lod, area, wall) {
 }
 
 // ── Mur-rideau ──
-function curtainWall(c) {
-  const { m, w, lod, wall, seed, base, top, nf, si, gh, yOf, signs, b } = c; const nb = Math.max(1, Math.round(w.len / 1.6));
-  if (base) { w.face(m, 0, w.len, base, top, 0, wall, M.curtain, si, seed, 0, [0, 0, nb, nf]); return; }
-  w.face(m, 0, w.len, gh, top, 0, wall, M.curtain, si, seed, 0, [0, 1, nb, nf]);
+/** rez-de-chaussée vitré en retrait */
+function hallOf(c) {
+  const { m, w, lod, seed, gh, signs, b } = c;
   if (lod) { w.face(m, 0, w.len, 0, gh, 0, 0xcfc9be, M.shopfront, 3, seed, 0, [0, 0, w.len, gh]); return; }
   // Rez-de-chaussée : hall vitré en retrait sous une corniche, poteaux
   const d = 1.6, q = Math.max(1, Math.round(w.len / 7.5)); w.face(m, 0, w.len, 0.14, gh - 0.5, -d, 0xb9b3a8, M.shopfront, 3, seed, 0, [0, 0, w.len, gh - 0.5]);
   w.block(m, 0, w.len, gh - 0.55, gh, -d, 0.12, 0xbfc3c4, M.paint, 90); for (let i = 0; i <= q; i++) { const u = Math.min(w.len - 0.45, Math.max(0.05, (i / q) * w.len - 0.2)); w.block(m, u, u + 0.42, 0, gh - 0.5, -0.5, 0.02, 0xc9c4ba, M.plaza, 0, seed); }
   m.quad([...w.pt(0, 0.15, 0), ...w.pt(w.len, 0.15, 0), ...w.pt(w.len, 0.15, -d), ...w.pt(0, 0.15, -d)], [0, 1, 0], [0, 0, w.len, d], 0xe8e2d8, M.plaza, 0, seed);
-  const lim = Math.min(nf, 14); for (let i = 0; i <= nb; i++) w.block(m, Math.min(w.len - 0.06, (i / nb) * w.len), Math.min(w.len, (i / nb) * w.len + 0.06), gh, yOf(lim), 0, 0.11, lum(wall, 1.25), M.steel, 0);
   if (w.front && b.name && w.len > 9) signs?.(w, w.len / 2 - Math.min(6, w.len * 0.36), w.len / 2 + Math.min(6, w.len * 0.36), gh - 0.5, gh + 0.02, 0.14, b.name, 1, seed);
+}
+function curtainWall(c) {
+  const { m, w, lod, wall, seed, base, top, nf, si, gh, yOf, signs, b } = c; const nb = Math.max(1, Math.round(w.len / 1.6));
+  if (base) { w.face(m, 0, w.len, base, top, 0, wall, M.curtain, si, seed, 0, [0, 0, nb, nf]); return; }
+  w.face(m, 0, w.len, gh, top, 0, wall, M.curtain, si, seed, 0, [0, 1, nb, nf]);
+  hallOf(c); if (lod) return;
+  const lim = Math.min(nf, 14); for (let i = 0; i <= nb; i++) w.block(m, Math.min(w.len - 0.06, (i / nb) * w.len), Math.min(w.len, (i / nb) * w.len + 0.06), gh, yOf(lim), 0, 0.11, lum(wall, 1.25), M.steel, 0);
 }
 
 // ── Murs à fenêtres ──
