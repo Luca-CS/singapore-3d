@@ -171,11 +171,10 @@ void ASingaporeEnvironment::BeginPlay()
 		bFogCaptured = true;
 		break;
 	}
-	int32 HazeArg = 0;
-	if (FParse::Value(FCommandLine::Get(), TEXT("Haze="), HazeArg))
-	{
-		SetHaze(HazeArg);
-	}
+	// Brume légère par défaut (demande du joueur : « un peu plus de fog, léger ») ; -Haze=0 pour l'ancienne.
+	int32 HazeArg = 1;
+	FParse::Value(FCommandLine::Get(), TEXT("Haze="), HazeArg);
+	SetHaze(HazeArg);
 
 	MonumentPlaced.Init(false, MonumentLightTable().Num());
 	SetupPostProcess();
