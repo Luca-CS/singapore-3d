@@ -1,0 +1,4 @@
+// Revue des passants, à passer à shot.mjs : une rangée face à la caméra. window.__rang = [premier, dernier, distance, écart, hauteur]
+const g = window.__sg, f = g.life.folk, c = g.E.camera ?? g.E.cam ?? g.app.cam; const D = new g.THREE.Vector3(); c.getWorldDirection(D); D.y = 0; D.normalize(); const R = [-D.z, D.x]; const [a, b, d, w] = window.__rang ?? [0, 5, 1.1, 0.42]; const face = Math.atan2(D.z, -D.x);
+f.update = function (pos, dt) { this.time += dt; for (const q of this.all) q.n = 0; for (let i = a; i <= b; i++) { const u = (i - (a + b) / 2) * w, x = c.position.x + D.x * d + R[0] * u, z = c.position.z + D.z * d + R[1] * u, y = c.position.y - 1.62; this.batches[i][0].add(x, y, z, face + (i % 3 - 1) * 0.35, x, z, face + (i % 3 - 1) * 0.35, [[0.5, 0.2, 0.18], [0.2, 0.35, 0.5], [0.6, 0.55, 0.4], [0.25, 0.4, 0.3]][i % 4], (i * 0.37 + 0.13) % 1, this.time, this.time, 0, 1, 0); } for (const q of this.all) q.flush(); };
+await new Promise((r) => setTimeout(r, 900));
