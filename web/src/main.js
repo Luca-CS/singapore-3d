@@ -9,7 +9,8 @@ import { Lanterns, Rain } from './extras.js';
 import { Sound } from './audio.js';
 import { UI } from './ui.js';
 
-const P = new URLSearchParams(location.search), TEST = P.has('test'); const base = import.meta.env.DEV ? '/' : './'; const DEF = { hour: 16.2, flow: 0, weather: 'clear', view: 'first', quality: 'high', dyn: 1, haze: 1, fov: 72, sens: 1, vol: 0.7, traffic: 1, fps: 0, full: 0 };
+const P = new URLSearchParams(location.search), TEST = P.has('test'); const base = new URL('./', document.baseURI).href; if (import.meta.env.PROD && location.port === '5317') globalThis.__vivant = new EventSource('__vivant'); // tient le serveur local éveillé
+ const DEF = { hour: 16.2, flow: 0, weather: 'clear', view: 'first', quality: 'high', dyn: 1, haze: 1, fov: 72, sens: 1, vol: 0.7, traffic: 1, fps: 0, full: 0 };
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }; const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* stockage refusé : les réglages ne sont pas gardés */ } };
 const app = { set: { ...DEF, ...(TEST ? {} : read('sg-set', {})), full: 0 }, found: new Set(TEST ? [] : read('sg-found', [])), state: 'title', places: [], finds: [], areas: [] }; if (P.has('h')) app.set.hour = +P.get('h'); if (P.has('q')) app.set.quality = P.get('q'); if (P.has('w')) app.set.weather = P.get('w'); if (TEST) { app.set.dyn = 0; app.set.flow = 0; }
 const ui = (app.ui = new UI(app)); app.onPick = (p) => { ui.picked(p); ui.back.hidden = !app.riding; };

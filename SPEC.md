@@ -1,15 +1,42 @@
-# Singapore 3D : spécification v3
+# Singapore 3D : spécification v4
 
-Un simulateur de vol libre dans Singapour, avec des contrôles de jeu (Minecraft en mode créatif), en **deux produits** :
+**Depuis le 22/12/2026, le produit est la version web générée.** Google Photorealistic 3D Tiles et Unreal sont abandonnés pour ce produit, sur décision de l'utilisateur (« si besoin switch totalement et abandonne les Google Tiles »). La référence de niveau est bikenyc.netlify.app, pour les idées et le niveau d'exigence seulement : ni code, ni ressources, ni nom repris.
 
-| Produit | Machine | Moteur | Rôle |
-|---|---|---|---|
-| **Singapore RTX** | PC fixe, RTX 2070 Super (8 Go VRAM), plus de 200 Go libres | **Unreal Engine 5** (dernière 5.x stable, au moins 5.7) | La vitrine : le rendu maximal, gratuit de A à Z |
-| **Singapore Web** | Laptop, AMD Vega 8 intégré | three.js (WebGL2) | Version légère (voir §11) |
+## 0. Singapour, version web (direction actuelle)
 
-Les deux produits partagent les mêmes **données ouvertes précalculées** (`data/`) et les mêmes contrôles, téléportations et HUD.
+**Ce que c'est** : on parcourt toute l'île à vélo ou en vol libre, dans une ville entièrement générée depuis les données ouvertes.
 
-**Ordre de développement : UE5 d'abord.** Le web vient ensuite.
+**Pourquoi ce choix** : la ville nous appartient (sol, bâtiments, arbres et eau sont des objets séparés), aucune tuile ne se charge en tournant la tête, et la géométrie a plusieurs niveaux de détail.
+
+| Sujet | Choix |
+|---|---|
+| Moteur | three.js 0.188, WebGPU, matériaux TSL |
+| Monde | 22 237 cellules de 256 m, 397 Mo, fabriquées hors ligne par `web/pipeline/build-world.mjs` |
+| Bâtiments | 166 000 volumes OpenStreetMap, 15 familles (shophouse, HDB, condo, tour de verre…), pièces visibles derrière les vitres |
+| Niveaux de détail | détail complet à 150 m, cellules proches à 720 m, ville lointaine jusqu'à 16 km (qualité « haute ») |
+| Monuments | 13, modélisés à la main dans `web/src/landmarks.js` sur leurs emprises OpenStreetMap |
+| Lumière | cycle jour et nuit, 3 cascades d'ombre, occlusion ambiante, miroir d'eau, lampadaires, pluie |
+| Textures | calculées par `web/pipeline/build-textures.mjs`, aucune photo |
+
+**Données** : OpenStreetMap (ODbL, attribution dans Échap > Sources) ; trees.sg, sans licence ouverte explicite, donc **usage personnel, données non redistribuées**. Le dossier `data/` et le dossier `Builds/` ne sont ni versionnés ni publiés. Mettre le jeu en ligne demande d'abord de retirer ou de remplacer les arbres de trees.sg.
+
+**Budget** (RTX 2070 Super, 1600×900, qualité haute) : 72 images/s au moins, aucun à-coup de plus de 50 ms en roulant.
+
+**Contrôles de rendu, toujours en mouvement** (`web/tools/`) :
+- `ride.mjs` : trajet automatique, temps d'image, à-coups, compilations tardives ;
+- `flicker.mjs` : scintillement, image par image ;
+- `dups.mjs` : façades superposées dans les données ;
+- `ui.mjs` et `features.mjs` : menus, photo, son, manette, collisions ;
+- `load.mjs` : temps de chargement ;
+- `shot.mjs` et `sheet.mjs` : captures.
+
+**Commandes** (dans `web/`) : `npm run world`, `npm run textures`, `npm run dev`, `npm run release`. La version jouable est dans `Builds/Web/`, on la lance avec `Jouer.cmd`.
+
+---
+
+# Ancien plan (v3, Unreal et tuiles Google) : archivé
+
+Conservé pour mémoire. L'exécutable Unreal reste jouable dans `Builds/Windows/`. Les règles du §2 s'appliquent dès qu'une tuile Google est utilisée.
 
 ---
 

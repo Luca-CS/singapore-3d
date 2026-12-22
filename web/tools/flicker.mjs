@@ -2,7 +2,7 @@
 import puppeteer from 'puppeteer-core'; import sharp from 'sharp'; import path from 'node:path';
 const [views, hour = '20.5', speed = '0', extra = '', js = '', crop = ''] = process.argv.slice(2); const OUT = path.resolve(import.meta.dirname, '../../data/web/shots');
 const b = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', protocolTimeout: 300000, args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--window-size=1600,900'], defaultViewport: { width: 1600, height: 900 } });
-const p = await b.newPage(); await p.goto(`http://localhost:5199/?h=${hour}&test=1${extra}`); await p.waitForFunction('window.__sg', { timeout: 60000 }); let v = 0;
+const p = await b.newPage(); await p.goto(`${process.env.SG_URL ?? "http://localhost:5199/"}?h=${hour}&test=1${extra}`); await p.waitForFunction('window.__sg', { timeout: 60000 }); let v = 0;
 for (const view of views.split(';')) {
   const a = view.split(',').map(Number); await p.evaluate((q) => { window.__sg.go(...q); }, a); await new Promise((r) => setTimeout(r, 2000)); await p.waitForFunction('window.__sg.world.settled', { timeout: 40000, polling: 300 }).catch(() => console.log('pas stable')); await new Promise((r) => setTimeout(r, 2500));
   if (js) await p.evaluate(js); if (js) await new Promise((r) => setTimeout(r, 600));

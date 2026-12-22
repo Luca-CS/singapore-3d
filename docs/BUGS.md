@@ -287,3 +287,30 @@ Les tuiles qui quittent la sélection perdent toutes leur collision dans la mêm
 - Le seuil absolu est nécessaire : les sondes tombent parfois dans la baie.
 - Concerne le Rain Oculus et deux piscines sur des toits (52 et 54 m).
 - Au passage, un arbre NParks situé dans une emprise OSM (sous un toit) n'est plus remplacé : sa découpe trouerait le toit. Le seuil « ciel ouvert » passe à 1,3 × hauteur + 4 m, sur 9 sondes.
+
+---
+
+# Version web (22/12/2026)
+
+### Façades superposées : le vrai scintillement en mouvement
+- **Vu** : une tour de Raffles Place dont les fenêtres clignotent en avançant, invisible caméra fixe.
+- **Cause** : OpenStreetMap décrit souvent un bâtiment deux fois (enveloppe et « parties 3D », chantier et bâtiment fini). 1 850 paires de volumes avaient des murs au même endroit, soit 6 millions de m² de façade.
+- **Correction** dans `build-world.mjs` : un volume contenu dans un autre est retiré (983), une tour posée sur un socle commence au toit du socle (1 457), un mur confondu avec celui d'un voisin plus haut est masqué.
+- **Mesuré** (`flicker.mjs`, zone de la tour) : oscillation de 6,6 à 0,6 sur 255. Il reste 212 paires, surtout des auvents sans façade.
+
+### Tours fantômes au loin
+- **Vu** : des colonnes de plusieurs kilomètres au-dessus d'Orchard.
+- **Cause** : des galeries souterraines ont un nombre d'étages négatif ; le fichier lointain ne stocke que des entiers positifs.
+- **Correction** : volumes souterrains ignorés, hauteurs bornées.
+
+### Dalles flottantes à South Beach
+- **Cause** : les tours héritaient du type « auvent » de l'enveloppe voisine. Le parent retenu est maintenant le plus petit volume qui contient la partie.
+
+### À-coups en roulant
+- **Causes** : une matière compilée par enseigne (jusqu'à 670 ms) et des tampons entiers renvoyés à chaque image (2,4 Mo).
+- **Correction** : une seule matière d'enseigne, tous les shaders préparés derrière l'écran de chargement, envois partiels (21 Ko).
+
+### Limites connues
+- Un à-coup de 60 à 120 ms peut se produire au tout début d'une partie.
+- Marina South et The Float sont des chantiers dans OpenStreetMap : sol brun.
+- Les intérieurs, les personnages et les voitures sont volontairement simples.

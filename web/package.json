@@ -6,7 +6,8 @@
     "world": "node pipeline/build-world.mjs",
     "textures": "node pipeline/build-textures.mjs",
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "release": "node tools/release.mjs"
   },
   "dependencies": {
     "three": "^0.188.0",
