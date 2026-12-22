@@ -347,8 +347,8 @@ Les tuiles qui quittent la sélection perdent toutes leur collision dans la mêm
 ### Routes soulevées par les passerelles piétonnes
 - **Vu** : à Nutmeg Road, une passerelle traversait la chaussée à hauteur du cycliste et la rue faisait des bosses entre des murets.
 - **Cause** : la montée d'un pont se propageait à toutes les voies reliées. Une passerelle piétonne soulevait donc la rue où elle se posait ; ses rampes allaient jusqu'à l'axe de la chaussée.
-- **Correction** : dans `web/pipeline/build-world.mjs`, les hauteurs des routes ne dépendent plus que des ponts routiers. Les chemins se calent ensuite dessus, se posent sur le trottoir, et 284 pieds d'escalier trop proches sont écartés.
-- **Résultat sur l'île** : 930 tronçons de route remis à plat. 27 passerelles frôlent encore une chaussée, sur 5 148.
+- **Correction** : dans `web/pipeline/build-world.mjs`, les hauteurs des routes ne dépendent plus que des ponts routiers. Les chemins se calent ensuite dessus, se posent sur le trottoir, et 383 pieds d’escalier trop proches sont écartés. Une rampe qui passe à moins de 1,3 m au-dessus d’une rue touche le sol.
+- **Résultat sur l'île** : 930 tronçons de route remis à plat. 11 passerelles frôlent encore une chaussée, sur 5 148.
 
 ### Tablier transparent et regards vides
 - **Vu** : le tablier des cuisiniers traversait la chemise ; les yeux des passants étaient de simples rectangles.
@@ -359,7 +359,35 @@ Les tuiles qui quittent la sélection perdent toutes leur collision dans la mêm
 - **Cause** : la couleur notée dans OpenStreetMap décrivait le verre, elle était appliquée aux murs.
 - **Correction** : un bleu d'OSM choisit désormais une façade de verre.
 
+### Linge noir aux fenêtres des HDB
+- **Vu** : les vêtements des perches à linge étaient noirs, comme des bâtons flottants.
+- **Cause** : une toile est une simple feuille. Vue de dos, sa normale fuyait l'œil et l'occlusion ambiante la croyait enfouie.
+- **Correction** : dans `web/src/shaders.js`, la normale d'une surface vue de dos se retourne vers l'œil. Cela vaut aussi pour les stores et les parasols.
+
+### Lumière des lampadaires coupée net
+- **Vu** : la nuit, de grands rectangles sombres se dessinaient sur la chaussée.
+- **Cause** : la portée d'un lampadaire dépassait la zone où le sol allait le chercher.
+- **Correction** : neuf cases lues au lieu de quatre, et une intensité qui s'annule avant leur bord.
+
+### Sol rouge au crépuscule
+- **Cause** : l'horizon orangé éclairait la scène de tous les côtés.
+- **Correction** : l'orangé reste du côté du soleil, l'horizon opposé est bleu-gris.
+
+### À-coups au premier lancement d'une nouvelle version
+- **Vu** : jusqu'à 260 ms d'arrêt pendant la première balade, à l'apparition d'une plaque de rue, d'un message ou d'une fiche.
+- **Cause** : Chrome compile un programme de dessin la première fois qu'il affiche chaque élément de l'interface, sur le fil qui sert aussi la 3D. Une fois en mémoire, l'à-coup disparaît, d'où des mesures trompeuses.
+- **Correction** : `ui.rehearse()` montre chaque élément dans ses différents états derrière le voile de chargement.
+- **Contrôle ajouté** : `ride.mjs … "&froid"` force le pilote à tout recompiler, comme au premier lancement.
+
+### Jeu injouable sur téléphone
+- **Cause** : aucune commande tactile, et 625 Mo de textures dont quatre faisaient 520 Mo.
+- **Correction** : `web/src/touch.js` (deux pouces et quelques boutons), une qualité « Téléphone » et des textures réduites, soit 229 Mo.
+- **Piège** : un appui juste après un glissement ne produisait pas de clic. Les boutons réagissent au lever du doigt.
+- **Contrôle ajouté** : `tactile.mjs` joue avec de vrais appuis simulés, debout et couché.
+- **Reste** : mesuré seulement sur un téléphone simulé par Chrome, avec la carte graphique du PC.
+
 ### Limites connues
-- Une image isolée de 25 à 40 ms peut encore se produire de temps en temps.
+- **Blocage isolé, cause non trouvée** : sur 20 balades en qualité haute, trois ont eu une seule image longue (68, 115 et 245 ms). Elle ne se reproduit pas au même endroit. Le seul cas enregistré en détail (85 ms) montre le jeu et Chrome inactifs pendant que Chrome attend le signal de l'écran. L'objectif « aucun à-coup de plus de 50 ms » n'est donc pas tenu à chaque fois.
+- Quelques images de 20 à 30 ms par balade.
 - Marina South et The Float sont des chantiers dans OpenStreetMap : sol brun.
 - Les intérieurs et les voitures sont volontairement simples ; les passants sont détaillés jusqu'à 24 m, simplifiés au-delà.

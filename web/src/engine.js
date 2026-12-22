@@ -10,6 +10,7 @@ import { Cascades } from './cascades.js';
 import { cloudFn, cloudShade, lampLight, skyFn, surface } from './shaders.js';
 import { SHUT_WGSL, TAG } from './hours.js';
 import { M } from './mats.js';
+import { TOUCH } from './shared.js';
 import { gi, giAt, reflectAt, Relight } from './gi.js';
 
 export const U = {
@@ -19,10 +20,11 @@ export const U = {
 for (const k in U) U[k].setGroup(renderGroup); // une seule copie par rendu, et non une par objet
 export const lampTex = new THREE.DataTexture(new Float32Array(256 * 128 * 4), 256, 128, THREE.RGBAFormat, THREE.FloatType); lampTex.needsUpdate = true;
 export const QUALITY = {
-  low: { name: 'Basse', scale: 0.55, ao: false, sh: [1024, 1024, 1024], detail: 110, near: 520, trees: 0.6 },
-  medium: { name: 'Standard', scale: 0.7, ao: true, sh: [2048, 1024, 2048], detail: 150, near: 720, trees: 0.85 },
-  high: { name: 'Haute', scale: 0.85, ao: true, sh: [2048, 2048, 2048], detail: 200, near: 900, trees: 1 },
-  film: { name: 'Film', scale: 1, ao: true, sh: [4096, 2048, 4096], detail: 260, near: 1200, trees: 1.3 },
+  phone: { name: 'Téléphone', lite: true, scale: 0.6, ao: false, sh: [1024, 1024, 512], detail: 85, near: 380, trees: 0.5, probes: 2048 },
+  low: { name: 'Basse', lite: true, scale: 0.55, ao: false, sh: [1024, 1024, 1024], detail: 110, near: 520, trees: 0.6, probes: 3072 },
+  medium: { name: 'Standard', scale: 0.7, ao: true, sh: [2048, 1024, 2048], detail: 150, near: 720, trees: 0.85, probes: 6144 },
+  high: { name: 'Haute', scale: 0.85, ao: true, sh: [2048, 2048, 2048], detail: 200, near: 900, trees: 1, probes: 8192 },
+  film: { name: 'Film', scale: 1, ao: true, sh: [4096, 2048, 4096], detail: 260, near: 1200, trees: 1.3, probes: 12288 },
 };
 
 const cloudTex = new THREE.CanvasTexture(cloudNoise()); cloudTex.wrapS = cloudTex.wrapT = THREE.RepeatWrapping; cloudTex.colorSpace = THREE.NoColorSpace; cloudTex.generateMipmaps = true; cloudTex.minFilter = THREE.LinearMipmapLinearFilter;
@@ -65,14 +67,14 @@ export async function createEngine(canvas, qName) {
     let beauty = col;
     if (E.q.ao) { const nrm = sp.getTextureNode('normal'); const g = ao(dep, nrm.sample ? nodeNormal(nrm) : nrm, camera); g.resolutionScale = 0.5 * E.q.scale; g.radius.value = 1.6; g.thickness.value = 1.5; g.scale.value = 1.15; g.samples.value = 10; g.useTemporalFiltering = true; E.aoPass = g; const a = g.getTextureNode().sample(screenUV).r; const l = luminance(col.rgb); const k = mix(a, 1, smoothstep(0.35, 1.6, l).mul(0.65)); const view = sp.getLinearDepthNode(); const fade = smoothstep(0.004, 0.014, view); beauty = vec4(col.rgb.mul(mix(k, 1, fade)), 1); }
     /* Rayons du soleil : on remonte vers le disque, chaque morceau de ciel dégagé éclaire l'air ; le bruit est lissé par l'accumulation temporelle */
-    if (E.qName !== 'low') { const base = beauty; beauty = Fn(() => {
+    if (!E.q.lite) { const base = beauty; beauty = Fn(() => {
       const o = base.toVar(); If(E.ray.z.greaterThan(0.002), () => {
         const n = fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715)).fract().mul(52.9829189).add(U.time.mul(37.3).fract())); const to = E.ray.xy.sub(screenUV).toVar(), a = float(0).toVar();
         Loop(14, ({ i }) => { const q = screenUV.add(to.mul(float(i).add(n).div(14).mul(0.92))); const inside = q.x.greaterThan(0).and(q.x.lessThan(1)).and(q.y.greaterThan(0)).and(q.y.lessThan(1)); a.addAssign(inside.and(dep.sample(q).r.lessThanEqual(0)).select(float(1), float(0))); });
         const far = to.mul(vec2(1.78, 1)).length(); const air = float(1).sub(depthToZ(dep.sample(screenUV).r).mul(-0.011).exp()); o.rgb.addAssign(U.glow.mul(a.div(14).mul(far.mul(-3).exp()).mul(E.ray.z).mul(air))); }); return o; })(); }
     const b = rtt(beauty); b.setResolutionScale(E.q.scale); const t = taau(b, dep, vel, camera); E.taau = t; const tt = t.getTextureNode();
     const bl = bloom(tt, 0.22, 0.55, 1.1); E.bloom = bl;
-    const sh = E.qName === 'low' ? tt : sharpen(tt, E.crisp); E.sharp = sh;
+    const sh = E.q.lite ? tt : sharpen(tt, E.crisp); E.sharp = sh;
     E.compose = () => {
     E.dof?.dispose(); E.dof = null; let im = sh; if (E.shot) { const vz = sp.getViewZNode(), at = depthToZ(dep.sample(vec2(0.5, 0.5)).r).clamp(0.6, 900); im = E.dof = dof(sh, vz, at, at.mul(at).mul(0.16).add(0.5), 5.5); } /* mode photo : la mise au point suit le centre de l'image */
     const c = im.rgb.add(bl.rgb); const p = screenUV.sub(0.5); const vig = float(1).sub(p.dot(p).mul(0.32));
@@ -85,7 +87,7 @@ export async function createEngine(canvas, qName) {
   E.ray = uniform(new THREE.Vector3()); E.crisp = uniform(0.55); E.grain = uniform(0.5); E.sat = uniform(1.13); E.con = uniform(1.1); E.buildPost();
   E.setQuality = (name) => { E.qName = name; E.q = QUALITY[name]; E.csm.dispose(); makeShadow(); E.buildPost(); scene.traverse((o) => { if (o.material && o.receiveShadow) o.material.needsUpdate = true; }); };
   E.setScale = (s) => { E.scenePass.setResolutionScale(s); };
-  E.resize = () => { const w = E.fixed?.[0] ?? innerWidth, h = E.fixed?.[1] ?? innerHeight; renderer.setPixelRatio(E.fixed ? 1 : Math.min(devicePixelRatio, 1.5)); renderer.setSize(w, h, !E.fixed); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  E.resize = () => { const w = E.fixed?.[0] ?? innerWidth, h = E.fixed?.[1] ?? innerHeight; renderer.setPixelRatio(E.fixed ? 1 : Math.min(devicePixelRatio, TOUCH ? 2 : 1.5)); renderer.setSize(w, h, !E.fixed); camera.aspect = w / h; camera.updateProjectionMatrix(); };
   /* L'œil s'adapte : luminance moyenne de l'image finale, lue sans attendre la carte graphique */
   const D = renderer.backend.device; E.eye = 1; E.seen = 0; const mb = D.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }), rb = D.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   const mp = D.createComputePipeline({ layout: 'auto', compute: { entryPoint: 'main', module: D.createShaderModule({ code: `@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var<storage, read_write> o: vec4<f32>;
@@ -97,7 +99,7 @@ export async function createEngine(canvas, qName) {
   E.adapt = (dt, now) => { if (E.seen) { const key = 0.2 * (1 - E.night) + 0.034 * E.night, want = Math.min(1.45, Math.max(0.78, (key / E.seen) ** 0.42)); E.eye += (want - E.eye) * (now ? 1 : 1 - Math.exp(-dt * (want < E.eye ? 2.4 : 1.1))); } renderer.toneMappingExposure = E.expo * E.eye; };
   const rv = new THREE.Vector3(); const rays = () => { camera.updateMatrixWorld(); const s = U.sun.value, k = rv.copy(s).transformDirection(camera.matrixWorldInverse); if (k.z > -0.05) { E.ray.value.z = 0; return; } const f = camera.projectionMatrix.elements, u = 0.5 + (0.5 * k.x * f[0]) / -k.z, v = 0.5 - (0.5 * k.y * f[5]) / -k.z; const out = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) - 0.5, S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     E.ray.value.set(u, v, 0.2 * (1 - S(0, 0.35, out)) * S(-0.02, 0.06, s.y) * (1 - E.night) * (1 - (E.weather?.grey ?? 0)) * Math.min(1.6, 0.4 + 0.6 * U.haze.value)); };
-  E.render = (water) => { rays(); renderer.info.reset(); E.mirror?.render(water && E.qName !== 'low'); pipe.render(); meter(); };
+  E.render = (water) => { rays(); renderer.info.reset(); E.mirror?.render(water && !E.q.lite); pipe.render(); meter(); };
   return E;
 }
 
@@ -130,8 +132,8 @@ function cloudNoise() {
 
 // ── Matières ──
 export async function loadLayers(base, onStep) {
-  const list = await (await fetch(`${base}tex/layers.json`)).json(); const N = 1024, n = list.length; const make = (srgb) => { const t = new THREE.DataArrayTexture(new Uint8Array(N * N * 4 * n), N, N, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; };
-  const A = make(true), B = make(false); let done = 0; const src = `onmessage=async({data})=>{const b=await createImageBitmap(await(await fetch(data.u)).blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'});const c=new OffscreenCanvas(b.width,b.height),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(b,0,0);const d=x.getImageData(0,0,b.width,b.height).data;postMessage({i:data.i,d},[d.buffer])}`; const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+  const list = await (await fetch(`${base}tex/layers.json`)).json(); const N = TOUCH ? 512 : 1024, n = list.length; const make = (srgb) => { const t = new THREE.DataArrayTexture(new Uint8Array(N * N * 4 * n), N, N, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; };
+  const A = make(true), B = make(false); let done = 0; const src = `onmessage=async({data})=>{const b=await createImageBitmap(await(await fetch(data.u)).blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'});const c=new OffscreenCanvas(${N},${N}),x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(b,0,0,${N},${N});const d=x.getImageData(0,0,${N},${N}).data;postMessage({i:data.i,d},[d.buffer])}`; const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
   const jobs = list.flatMap(([name], i) => [[A, i, `${name}_a`], [B, i, `${name}_n`]]); const W = Array.from({ length: 6 }, () => new Worker(url));
   await Promise.all(W.map(async (w) => { while (jobs.length) { const [t, i, f] = jobs.shift(); await new Promise((res) => { w.onmessage = ({ data }) => { t.image.data.set(data.d, i * N * N * 4); res(); }; w.postMessage({ i, u: new URL(`${base}tex/${f}.webp`, location.href).href }); }); onStep?.(++done / (n * 2)); } w.terminate(); }));
   A.needsUpdate = B.needsUpdate = true; return { A, B };

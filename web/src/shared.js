@@ -1,5 +1,7 @@
 // Constantes communes au générateur et au jeu.
 export const CELL = 256;
+/** téléphone ou tablette sans souris (?tactile pour l'essayer sur un ordinateur) : commandes tactiles et mémoire réduite */
+export const TOUCH = typeof document !== 'undefined' && (new URLSearchParams(location.search).has('tactile') || (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches));
 export const TILE = 1024;            // tuile de ville lointaine
 export const ORIGIN = { lon: 103.8510, lat: 1.2840 };
 export const M_LAT = 110574;

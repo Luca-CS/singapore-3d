@@ -109,12 +109,14 @@ function landing(p, h) {
 let pushed = 0;
 function aside(p, h) {
   const inRoad = (x, y) => { let b = null; for (const [o, a, c] of segGrid.query([x - 16, y - 16, x + 16, y + 16])) { if (o.c > 5 || o.bridge) continue; const d = segDist(x, y, a, c), k = o.w / 2 - d[0]; if (k > 0.4 && (!b || k > b.k)) b = { k, d, o }; } return b; };
+  { /* escalier en biais : des points intermédiaires là où il passe bas au-dessus de la chaussée */ const Q = [p[0]], K = [h[0]]; for (let i = 1; i < p.length; i++) { const l = dist(p[i - 1], p[i]), n = Math.floor(l / 1.4); for (let j = 1; j < n; j++) { const t = j / n, x = p[i - 1][0] + (p[i][0] - p[i - 1][0]) * t, y = p[i - 1][1] + (p[i][1] - p[i - 1][1]) * t, z = h[i - 1] + (h[i] - h[i - 1]) * t; if (z > 0.2 && z < 3.4 && inRoad(x, y)) { Q.push([x, y]); K.push(z); } } Q.push(p[i]); K.push(h[i]); } p = Q; h = K; }
   const P = p.map((q) => q.slice()); let moved = false;
   for (let i = 0; i < p.length; i++) {
     if (h[i] > 3.4 || verts.get(vkey(p[i]))?.road || (h[i] < 0.15 && !(h[i - 1] > 0.3 || h[i + 1] > 0.3))) continue; const b = inRoad(P[i][0], P[i][1]); if (!b || b.d[0] < 0.3) continue;
     const g = b.k + 1.7, x = P[i][0] + ((P[i][0] - b.d[1]) / b.d[0]) * g, y = P[i][1] + ((P[i][1] - b.d[2]) / b.d[0]) * g; if (g > 9 || inRoad(x, y)) continue; P[i] = [x, y]; moved = true;
   }
-  if (moved) pushed++; return [moved ? P : p, h];
+  const H = h.map((z, i) => (z > 0 && z < 1.3 && !verts.get(vkey(p[i]))?.road && inRoad(P[i][0], P[i][1]) ? 0 : z)); /* trop bas pour enjamber : la rampe touche la chaussée */
+  if (moved) pushed++; return [moved ? P : p, H];
 }
 
 // Découpage en tronçons entre carrefours.

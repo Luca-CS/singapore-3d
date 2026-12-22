@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, varying, attribute, interleavedGradientNoise, max, screenCoordinate, screenUV, vec2, cameraPosition, cameraViewMatrix, float, fract, mix, normalize, positionGeometry, positionPrevious, positionWorld, smoothstep, texture, uniform, uv, vec3, vec4, mx_noise_float } from 'three/tsl';
 import { U, lampAt } from './engine.js';
+import { TOUCH } from './shared.js';
 
 /** Miroir de l'eau : la ville et le ciel vus depuis une caméra retournée sous le plan, en résolution réduite. */
 export class Mirror {
@@ -19,7 +20,7 @@ export function waterMaterial(E) {
 /** Enseignes : une seule matière et un atlas commun de N couches de 1024 × 256, remplies directement sur la carte graphique. */
 export class Signs {
   constructor(E, n = 72) {
-    this.E = E; this.free = Array.from({ length: n }, (_, i) => n - 1 - i); const t = (this.tex = new THREE.DataArrayTexture(new Uint8Array(1024 * 256 * 4 * n), 1024, 256, n)); t.name = 'enseignes'; t.format = THREE.RGBAFormat; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; E.renderer.initTexture(t); t.image.data = null; this.gpu = E.renderer.backend.get(t).texture;
+    this.E = E; this.free = Array.from({ length: n }, (_, i) => n - 1 - i); const t = (this.tex = new THREE.DataArrayTexture(new Uint8Array(((1024 * 256 * 4) / (TOUCH ? 4 : 1)) * n), TOUCH ? 512 : 1024, TOUCH ? 128 : 256, n)); t.name = 'enseignes'; t.format = THREE.RGBAFormat; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; E.renderer.initTexture(t); t.image.data = null; this.gpu = E.renderer.backend.get(t).texture;
     const m = (this.mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.5, alphaTest: 0.45 })); const c = texture(t, uv()).depth(varying(attribute('mat', 'vec4').x.mul(255)).round().toInt()); m.colorNode = c; m.emissiveNode = c.rgb.mul(U.night.mul(1.1).add(0.03)).add(c.rgb.mul(lampAt(vec3(0, 1, 0)).mul(0.4)));
   }
   /** réserve une couche par planche (pixels bruts, niveaux de détail à la suite) ; l'envoi se fait dans tick(), done() à la fin */
@@ -28,7 +29,7 @@ export class Signs {
     for (let v = 0; v < g.uv.length / 2; v++) { const l = Math.min(n - 1, Math.floor(g.uv[v * 2 + 1])); g.uv[v * 2 + 1] -= l; g.mat[v * 4] = s[l]; } return s;
   }
   /** envoie au plus n planches à la carte graphique */
-  tick(n) { const q = this.E.renderer.backend.device.queue; while (n-- > 0 && this.todo?.length) { const { s, d, done } = this.todo.shift(); for (let l = 0, o = 0, w = 1024, h = 256; l < this.gpu.mipLevelCount && o < d.length; l++) { q.writeTexture({ texture: this.gpu, mipLevel: l, origin: [0, 0, s] }, d, { offset: o, bytesPerRow: w * 4, rowsPerImage: h }, [w, h]); o += w * h * 4; w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); } done?.(); } }
+  tick(n) { const q = this.E.renderer.backend.device.queue; while (n-- > 0 && this.todo?.length) { const { s, d, done } = this.todo.shift(); for (let l = 0, o = TOUCH ? 1024 * 256 * 4 : 0, w = TOUCH ? 512 : 1024, h = TOUCH ? 128 : 256; l < this.gpu.mipLevelCount && o < d.length; l++) { q.writeTexture({ texture: this.gpu, mipLevel: l, origin: [0, 0, s] }, d, { offset: o, bytesPerRow: w * 4, rowsPerImage: h }, [w, h]); o += w * h * 4; w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); } done?.(); } }
   drop(s) { if (!s) return; if (this.todo?.length) this.todo = this.todo.filter((t) => !s.includes(t.s)); this.free.push(...s); }
 }
 

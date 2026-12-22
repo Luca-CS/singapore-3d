@@ -18,7 +18,7 @@
 | Édifices connus | tours du centre, églises, hôtels et musées remodelés dans `web/src/towers.js` d'après des photos libres, créditées dans `docs/REFERENCES.md` |
 | Quartiers | couleurs, volets, ornements et programmes HDB propres à chaque quartier dans `web/src/quarters.js` |
 | Vie au sol | passants articulés, clients attablés, vendeurs, livreurs, visages modelés, boutiques typées, vitrines animées, rideaux et étals qui suivent les heures d'ouverture (`people.js`, `head.js`, `street.js`, `hours.js`) |
-| Lumière | cycle jour et nuit, 3 cascades d'ombre, occlusion ambiante, miroir d'eau, lampadaires, pluie |
+| Lumière | cycle jour et nuit, 3 cascades d'ombre, lumière indirecte par sondes, reflets de la vraie ville dans les vitres et le sol mouillé, exposition adaptée, occlusion ambiante, miroir d'eau, lampadaires, pluie ; détails et coûts dans `docs/RENDU.md` |
 | Textures | calculées par `web/pipeline/build-textures.mjs`, aucune photo |
 
 **Données** : OpenStreetMap (ODbL, attribution dans Échap > Sources) ; trees.sg, sans licence ouverte explicite, donc **usage personnel, données non redistribuées**. Le dossier `data/` et le dossier `Builds/` ne sont ni versionnés ni publiés. Mettre le jeu en ligne demande d'abord de retirer ou de remplacer les arbres de trees.sg.
@@ -30,10 +30,11 @@
 - `flicker.mjs` : scintillement, image par image ;
 - `dups.mjs` : façades superposées dans les données ;
 - `ui.mjs` et `features.mjs` : menus, photo, son, manette, collisions ;
+- `tactile.mjs` : les mêmes gestes au doigt, sur un téléphone simulé ;
 - `load.mjs` : temps de chargement ;
 - `shot.mjs` et `sheet.mjs` : captures.
 
-**Commandes** (dans `web/`) : `npm run world`, `npm run textures`, `npm run dev`, `npm run release`. La version jouable est dans `Builds/Web/`, on la lance avec `Jouer.cmd`.
+**Commandes** (dans `web/`) : `npm run world`, `npm run textures`, `npm run dev`, `npm run release`. La version jouable est dans `Builds/Web/`, on la lance avec `Jouer.cmd`. `Partager.cmd` la rend jouable depuis ses propres appareils par Tailscale, sans rien publier sur Internet.
 
 ---
 
