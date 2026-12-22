@@ -4,6 +4,7 @@ import { Fn, attribute, cameraViewMatrix, float, fract, mix, normalize, position
 import { Mesh } from './mesh.js';
 import { CELL, G, hash } from './shared.js';
 import { lampAt } from './engine.js';
+import { giAt } from './gi.js';
 import { TAG, shutAt } from './hours.js';
 import { face, helmet, scalp, veil } from './head.js';
 
@@ -165,7 +166,7 @@ function crowdMaterial() {
   const rot = (p, a) => vec3(a.cos().mul(p.x).add(a.sin().mul(p.z)), p.y, a.cos().mul(p.z).sub(a.sin().mul(p.x))); const pose = (v, w, t) => bodyPose(positionGeometry, v, float(w), mt.y, t, ph.y, ph.w, ic.w);
   m.positionNode = Fn(() => { positionPrevious.assign(rot(pose(positionGeometry, 1, ip.w).mul(ph.z), ip.y).add(vec3(ip.x, ia.y, ip.z))); return rot(pose(positionGeometry, 1, ph.x).mul(ph.z), ia.w).add(ia.xyz); })();
   const N = normalize(varying(Fn(() => rot(pose(n0, 0, ph.x), ia.w))())); const c = palette(varying(mt.x), varying(ic), varying(attribute('tint', 'vec4')).rgb, varying(positionGeometry)).toVar();
-  m.colorNode = c.rgb; m.roughnessNode = c.a; m.metalnessNode = float(0); m.normalNode = normalize(cameraViewMatrix.mul(vec4(N, 0)).xyz); m.emissiveNode = c.rgb.mul(lampAt(N)); void fract; void mix; return m;
+  m.colorNode = c.rgb; m.roughnessNode = c.a; m.metalnessNode = float(0); m.normalNode = normalize(cameraViewMatrix.mul(vec4(N, 0)).xyz); const G = giAt(N).toVar(); m.aoNode = G.a; m.emissiveNode = c.rgb.mul(lampAt(N).add(G.rgb)); void fract; void mix; return m;
 }
 
 const SHIRT = [[0.75, 0.74, 0.7], [0.75, 0.74, 0.7], [0.1, 0.17, 0.33], [0.45, 0.06, 0.05], [0.035, 0.036, 0.04], [0.035, 0.036, 0.04], [0.14, 0.3, 0.22], [0.66, 0.42, 0.08], [0.28, 0.44, 0.6], [0.56, 0.26, 0.3], [0.26, 0.26, 0.28], [0.58, 0.52, 0.4], [0.42, 0.62, 0.58], [0.68, 0.36, 0.2]];

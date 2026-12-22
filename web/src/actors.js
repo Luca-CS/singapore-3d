@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, attribute, cameraViewMatrix, float, fract, mix, normalize, positionGeometry, positionPrevious, positionWorld, sin, uniform, varying, vec3, vec4, If, cos } from 'three/tsl';
 import { Mesh } from './mesh.js';
 import { CELL, G, hash } from './shared.js';
+import { giAt } from './gi.js';
 import { U, lampAt } from './engine.js';
 import { People } from './people.js';
 
@@ -53,8 +54,8 @@ export function actorMaterial({ walk = false, rigid = false } = {}) {
   if (!rigid) m.positionNode = Fn(() => { const g = positionGeometry; positionPrevious.assign(rot(pose(g, ip.w.mul(1), false), ip.y).add(vec3(ip.x, ia.y, ip.z))); return rot(pose(g, walk ? attribute('ph', 'float') : float(0), false), ia.w).add(ia.xyz); })();
   const nw = varying(Fn(() => (rigid ? n0 : rot(pose(n0, walk ? attribute('ph', 'float') : float(0), true), ia.w)))()); const C = varying(ic), M4 = varying(mt), T = varying(attribute('tint', 'vec4')); const k = M4.x.round(); const N = rigid ? null : normalize(nw); const s = fract(C.w.mul(7.31)), lin = T.rgb.pow(2.2);
   const skin = mix(vec3(0.62, 0.38, 0.25), vec3(0.2, 0.1, 0.06), s), low = mix(vec3(0.03, 0.04, 0.07), vec3(0.34, 0.3, 0.24), fract(s.mul(5.7)).step(0.6)), hair = mix(vec3(0.012, 0.01, 0.01), vec3(0.09, 0.05, 0.03), fract(s.mul(3.1)).pow(4)); const is = (n) => k.equal(n); const col = is(1).or(is(10)).select(C.rgb.mul(lin), is(11).select(low, is(12).select(skin, is(13).select(hair, lin))));
-  m.colorNode = col; m.roughnessNode = is(1).select(float(0.24), is(2).select(float(0.06), is(6).select(float(0.3), is(3).or(is(4)).select(float(0.15), float(0.82))))); m.metalnessNode = is(6).select(float(0.8), is(2).select(float(0.35), float(0))); const nite = U.night; const brake = walk ? float(0) : fract(C.w).mul(2); const fr = N ? N : vec3(0, 1, 0);
-  const tail = vec3(1, 0.05, 0.02).mul(nite.mul(0.9).add(brake.mul(2.6)).add(0.02)); m.emissiveNode = is(3).select(tail, is(4).select(vec3(1, 0.93, 0.8).mul(nite.mul(rigid ? 0 : 7).add(0.12)), is(7).select(lin.mul(nite.mul(2.2).add(0.35)), vec3(0)))).add(col.mul(lampAt(fr))); if (N) m.normalNode = normalize(cameraViewMatrix.mul(vec4(N, 0)).xyz); void positionWorld; void uniform; return m;
+  m.colorNode = col; m.roughnessNode = is(1).select(float(0.24), is(2).select(float(0.06), is(6).select(float(0.3), is(3).or(is(4)).select(float(0.15), float(0.82))))); m.metalnessNode = is(6).select(float(0.8), is(2).select(float(0.35), float(0))); const nite = U.night; const brake = walk ? float(0) : fract(C.w).mul(2); const fr = N ? N : vec3(0, 1, 0); const G = giAt(fr).toVar();
+  const tail = vec3(1, 0.05, 0.02).mul(nite.mul(0.9).add(brake.mul(2.6)).add(0.02)); m.emissiveNode = is(3).select(tail, is(4).select(vec3(1, 0.93, 0.8).mul(nite.mul(rigid ? 0 : 7).add(0.12)), is(7).select(lin.mul(nite.mul(2.2).add(0.35)), vec3(0)))).add(col.mul(lampAt(fr).add(G.rgb))); m.aoNode = G.a; if (N) m.normalNode = normalize(cameraViewMatrix.mul(vec4(N, 0)).xyz); void positionWorld; void uniform; return m;
 }
 export class Batch {
   constructor(E, g, mat, cap, layers, ph) { const b = geom(g); this.cap = cap; this.n = 0; this.at = {}; for (const [k, s] of [['ia', 4], ['ip', 4], ['ic', 4], ...(ph ? [['ph', 1]] : [])]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); b.setAttribute(k, a); this.at[k] = a; } b.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); const m = (this.mesh = new THREE.Mesh(b, mat)); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.layers.disableAll(); for (const l of layers) m.layers.enable(l); E.scene.add(m); }

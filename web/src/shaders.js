@@ -91,7 +91,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
   let N = normalize(n0); let V = normalize(eye - wp); let dist = distance(eye, wp);
   var T = vec3<f32>(1.0, 0.0, 0.0); if (abs(N.y) < 0.98) { T = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), N)); } let B = cross(N, T);
   let dx = dpdx(uv); let dy = dpdy(uv); let fw = abs(dx) + abs(dy);
-  let base = lin(tint.rgb); var alb = base; var rough = 0.8; var metal = 0.0; var nor = N; var em = vec3<f32>(0.0); var ao = 1.0;
+  let base = lin(tint.rgb); var alb = base; var rough = 0.8; var metal = 0.0; var nor = N; var em = vec3<f32>(0.0); var ao = 1.0; var mir = vec4<f32>(0.0);
   let Vt = vec3<f32>(dot(V, T), dot(V, B), max(dot(V, N), 0.08));
   if (id < 18) {
     let k = 1.0 / TSZ[id]; let p = uv * k; let a = textureSampleGrad(tA, sA, p, id, dx * k, dy * k); let n = textureSampleGrad(tN, sN, p, id, dx * k, dy * k);
@@ -100,7 +100,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
       let q = vec2<f32>(p.y * 0.31 - p.x * 0.17, p.x * 0.31 + p.y * 0.17); let a2 = textureSampleGrad(tA, sA, q, id, dx * k * 0.35, dy * k * 0.35).rgb; let g = vn(wp.xz * 0.11) * 0.65 + vn(wp.xz * 0.47) * 0.35;
       if (id == 0 || id == 1 || id == 5 || id == 6 || id == 7) { alb = mix(alb, mix(a2, av, ff) * base, 0.45); }
       alb *= 0.84 + 0.3 * g; if (id == 0) { alb *= 0.92 + 0.16 * vn(wp.xz * 0.03); rough -= 0.1 * g; }
-      let pud = smoothstep(0.3, 0.5, vn(wp.xz * 0.21) * 0.7 + vn(wp.xz * 0.9) * 0.3 - n.b * 0.25) * wet; alb *= 1.0 - 0.42 * wet; rough = mix(mix(rough, 0.3, wet), 0.04, pud); nx *= 1.0 - 0.95 * pud;
+      let pud = smoothstep(0.3, 0.5, vn(wp.xz * 0.21) * 0.7 + vn(wp.xz * 0.9) * 0.3 - n.b * 0.25) * wet; alb *= 1.0 - 0.42 * wet; rough = mix(mix(rough, 0.3, wet), 0.04, pud); nx *= 1.0 - 0.95 * pud; mir = vec4<f32>(vec3<f32>(0.022), wet * mix(0.45, 1.0, pud));
     }
     nor = normalize(N + (T * nx.x + B * nx.y) * select(1.0, 0.7, id == 9));
   } else if (id == ${M.facade}) {
@@ -117,7 +117,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
     var c = mix(wallc, wallc * 0.55, w * (1.0 - w2)); c = mix(c, glass, pane); let cov = min(1.0, s.z) * min(1.0, s.w); var mean = mix(wallc, glass, cov * 0.92);
     if (z.z == 8.0) { let run = floor((cell.y + floor(h11(cell.x * 3.7 + seed) * 4.0)) / 2.0); let k = h21(vec2<f32>(cell.x + seed, run)); let blue = vec3<f32>(0.13, 0.2, 0.36); if (k < 0.36) { c = wallc; } else if (k < 0.5) { c = mix(wallc, blue, rect(q, vec2<f32>(0.04, -1.0), vec2<f32>(0.96, 2.0), fw)); } mean = wallc * 0.55 + blue * 0.14 + glass * 0.31; }
     c *= 1.0 - 0.16 * band(q.y, 0.0, 0.05, fw.y) * (1.0 - far); alb = mix(c, mean, far); let g = mix(pane, cov, far); rough = mix(a.a, gr, g); metal = gm * g; let warm = mix(vec3<f32>(1.0, 0.66, 0.34), vec3<f32>(0.85, 0.92, 1.0), step(0.68, h11(r * 23.0))); em = warm * lit * mix(pane, cov, far) * 1.6;
-    let jit = (vec2<f32>(h11(r * 7.0), h11(r * 11.0)) - 0.5) * 0.03 * g * (1.0 - far); nor = normalize(N + T * jit.x + B * jit.y); ao = 1.0 - 0.25 * w * (1.0 - far);
+    let jit = (vec2<f32>(h11(r * 7.0), h11(r * 11.0)) - 0.5) * 0.03 * g * (1.0 - far); nor = normalize(N + T * jit.x + B * jit.y); ao = 1.0 - 0.25 * w * (1.0 - far); if (z.z != 1.0 && z.z != 3.0 && z.z != 4.0) { mir = vec4<f32>(vec3<f32>(0.055) + metal * 0.12, g * 0.9); metal = 0.0; }
   } else if (id == ${M.curtain}) {
     let cell = floor(uv); let q = uv - cell; let r = h21(cell + vec2<f32>(seed * 1.31, seed * 0.77)); let far = smoothstep(0.3, 1.0, max(fw.x, fw.y)); let v3 = fract(seed * 0.173);
     let mul = max(1.0 - band(q.x, 0.035, 0.965, fw.x), (1.0 - band(q.y, 0.02, 0.98, fw.y))); let spH = 0.16 + 0.16 * v3; let sp = band(q.y, 0.0, spH, fw.y); let g0 = base * (0.62 + 0.3 * h11(cell.y * 0.37 + seed));
@@ -132,12 +132,12 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
       else if (sty == 46) { let w4 = max(fw.x, fw.y); let d1 = abs(fract(uv.x * 0.5 + uv.y * 0.5) - 0.5); let d2 = abs(fract(uv.x * 0.5 - uv.y * 0.5) - 0.5); veil = mix(clamp((max(d1, d2) - 0.44) / max(w4 * 0.5, 0.001) + 0.5, 0.0, 1.0), 0.2, smoothstep(0.4, 1.4, w4)); alb = mix(alb, vec3<f32>(0.5, 0.53, 0.55), veil); }
       metal *= 1.0 - veil; rough = mix(rough, 0.55, veil); }
     let jit = (vec2<f32>(r, h11(r * 17.0)) - 0.5) * 0.018; nor = normalize(N + (T * jit.x + B * jit.y) * (1.0 - far));
-    let room3 = h21(vec2<f32>(floor(cell.x / 3.0), cell.y) + seed); let lit = select(0.0, 1.0, room3 < 0.4) * night * (1.0 - mix(sp, spH, far)) * (1.0 - mix(mul, 0.09, far)); em = mix(vec3<f32>(1.0, 0.72, 0.42), vec3<f32>(0.85, 0.92, 1.0), step(0.55, fract(room3 * 7.0))) * lit * (0.25 + 0.6 * r * r) * (1.0 - veil);
+    let room3 = h21(vec2<f32>(floor(cell.x / 3.0), cell.y) + seed); let lit = select(0.0, 1.0, room3 < 0.4) * night * (1.0 - mix(sp, spH, far)) * (1.0 - mix(mul, 0.09, far)); em = mix(vec3<f32>(1.0, 0.72, 0.42), vec3<f32>(0.85, 0.92, 1.0), step(0.55, fract(room3 * 7.0))) * lit * (0.25 + 0.6 * r * r) * (1.0 - veil); mir = vec4<f32>(alb, metal); alb *= 1.0 - 0.94 * metal; metal = 0.0;
   } else if (id == ${M.glass}) {
     let r = h11(seed * 1.93 + 0.7); let d = vec3<f32>(-Vt.x, -Vt.y, Vt.z); let shop = select(0.0, 1.0, sty == 2); var c = room(uv + vec2<f32>(select(r * 3.0, 0.0, sty == 2), 0.0), d, seed, select(vec3<f32>(3.6 + r, 2.9, 3.5), vec3<f32>(5.4, 3.4, 6.5), sty == 2), select(0.0, f32(max(flag, 16) - 15), sty == 2), time) * 0.2; metal = 0.3; rough = 0.05;
     let lit = select(select(0.0, 1.0, h11(seed * 5.7) < 0.45), 1.0, sty == 2 && r < 0.86); if (sty == 0 && r < 0.45) { let open = 0.25 + 0.5 * h11(seed * 3.1); if (fract(uv.x * 0.9) < open || r < 0.2) { c = mix(vec3<f32>(0.5, 0.46, 0.38), vec3<f32>(0.22, 0.27, 0.32), h11(seed * 2.2)) * (0.42 + 0.14 * sin(uv.x * 70.0)); metal = 0.0; rough = 0.35; } }
     alb = c; let warm = mix(vec3<f32>(1.0, 0.68, 0.38), vec3<f32>(0.88, 0.94, 1.0), step(0.6, h11(seed * 8.1))); let ty = f32(max(flag, 16) - 16); let kv = seed - floor(seed / 8.0) * 8.0; var closed = 0.0; if (sty == 2) { closed = shutAt(ty, kv, hour); } em = c * warm * lit * (night * 3.6 + shop * 2.6) * (1.0 - 0.94 * closed); let jit = (vec2<f32>(h11(seed * 7.0), h11(seed * 11.0)) - 0.5) * 0.02; nor = normalize(N + T * jit.x + B * jit.y);
-    if (closed > 0.0 && ty != 9.0 && ty != 13.0 && !(ty == 3.0 && kv < 4.0) && uv.y > 3.6 * (1.0 - closed)) { let s = slats(uv, fw, h11(seed * 3.7 + 0.3)); alb = s.rgb; em = vec3<f32>(0.0); metal = 0.15; rough = 0.45; nor = normalize(N + B * s.a); }
+    if (closed > 0.0 && ty != 9.0 && ty != 13.0 && !(ty == 3.0 && kv < 4.0) && uv.y > 3.6 * (1.0 - closed)) { let s = slats(uv, fw, h11(seed * 3.7 + 0.3)); alb = s.rgb; em = vec3<f32>(0.0); metal = 0.15; rough = 0.45; nor = normalize(N + B * s.a); } else { mir = vec4<f32>(vec3<f32>(0.05), 1.0); metal = 0.0; }
   } else if (id == ${M.shopfront}) {
     if (sty == 1) { let u = fract(uv.x / 6.2) * 6.2; let col = max(band(u, 0.0, 0.42, fw.x), band(u, 5.9, 6.2, fw.x)); let beam = smoothstep(3.3, 3.4, uv.y); let c = room(vec2<f32>(uv.x, uv.y), vec3<f32>(-Vt.x, -Vt.y, Vt.z), floor(uv.x / 6.2) + seed, vec3<f32>(6.2, 3.6, 4.3), 1.0 + floor(h11(floor(uv.x / 6.2) * 3.3 + seed) * 13.9), time); alb = mix(c * 0.42 + base * 0.06, base * 0.9, max(col, beam)); em = c * vec3<f32>(1.0, 0.75, 0.45) * night * 1.1 * (1.0 - max(col, beam)); rough = 0.8; }
     else if (sty == 5) { let u = fract(uv.x / 6.0) * 6.0; let col = max(band(u, 0.0, 0.45, fw.x), smoothstep(3.0, 3.1, uv.y)); let c = room(uv, vec3<f32>(-Vt.x, -Vt.y, Vt.z), floor(uv.x / 6.0) + seed, vec3<f32>(6.0, 3.4, 7.0), 2.0, time); alb = mix(c * 0.4, base * 0.85, col); em = c * (0.12 + night * 1.1) * (1.0 - col); rough = 0.85; }
@@ -172,7 +172,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
   if (abs(N.y) < 0.3 && id != ${M.curtain} && id != ${M.light} && id != ${M.screen}) { let g = vn(vec2<f32>(dot(wp, T), wp.y) * vec2<f32>(1.6, 0.5)); alb *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.9 + g, wp.y)) * step(0.0, wp.y); }
   // Relief filtré au loin, pour ne pas scintiller
   nor = normalize(mix(nor, N, smoothstep(60.0, 260.0, dist))); if (id < 18) { rough = mix(rough, max(rough, 0.75), smoothstep(40.0, 200.0, dist) * (1.0 - wet)); }
-  return mat4x4<f32>(vec4<f32>(max(alb, vec3<f32>(0.0)), clamp(rough, 0.03, 1.0)), vec4<f32>(nor, metal), vec4<f32>(em, ao), vec4<f32>(1.0));
+  return mat4x4<f32>(vec4<f32>(max(alb, vec3<f32>(0.0)), clamp(rough, 0.03, 1.0)), vec4<f32>(nor, metal), vec4<f32>(em, ao), mir);
 }`, [common, shutters]);
 
 /** Lumière des lampadaires : grille de 16 m autour du joueur, deux lampes par case. Renvoie l'éclairement (couleur). */

@@ -49,10 +49,10 @@ export class World {
     const c = { cx, cy, key, loaded: false, detail: [null, null, null, null], lod1: [] }; this.cells.set(key, c); let r; try { r = await this.ask(this.wOf(cx, cy), { type: 'base', key }); } catch { c.failed = true; return; }
     const G = { ground: r.ground && geo(r.ground), props: r.props && geo(r.props), lod1: r.lod1.map((m) => m && geo(m)) }; if (r.water) { const b = (G.water = new THREE.BufferGeometry()); b.setAttribute('position', new THREE.BufferAttribute(r.water.pos, 3)); b.setIndex(new THREE.BufferAttribute(r.water.idx, 1)); const n = new Float32Array(r.water.pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; b.setAttribute('normal', new THREE.BufferAttribute(n, 3)); }
     this.ready.push({ geos: [G.ground, G.props, ...G.lod1, G.water], run: () => {
-      const g = new THREE.Group(); g.position.set((cx + 0.5) * CELL, 0, -(cy + 0.5) * CELL); g.updateMatrix(); g.matrixAutoUpdate = false; c.group = g; Object.assign(c, { trees: r.trees, parked: r.parked, edges: r.edges, poi: r.poi, lamps: r.lamps, foot: r.foot, urban: r.urban, surf: r.surf, sig: r.sig, spots: r.spots });
+      const g = new THREE.Group(); g.position.set((cx + 0.5) * CELL, 0, -(cy + 0.5) * CELL); g.updateMatrix(); g.matrixAutoUpdate = false; c.group = g; Object.assign(c, { trees: r.trees, parked: r.parked, edges: r.edges, poi: r.poi, lamps: r.lamps, foot: r.foot, urban: r.urban, surf: r.surf, relief: r.relief, sig: r.sig, spots: r.spots });
       if (G.ground) g.add(this.mesh(G.ground, this.mat, false)); if (G.props) g.add(this.mesh(G.props, this.mat)); c.lod1 = G.lod1.map((m) => { if (!m) return null; const o = this.mesh(m, this.mat, true, true); g.add(o); return o; });
       if (G.water) { const w = new THREE.Mesh(G.water, this.water); w.position.y = -1.5; g.add(w); c.water = true; }
-      this.group.add(g); g.updateMatrixWorld(true); c.loaded = true; this.buildCollision(c); this.setMask(cx, cy, 255); this.lampsDirty = true; this.E.csm.dirty = true; for (const f of this.listeners) f('add', c);
+      this.group.add(g); g.updateMatrixWorld(true); c.loaded = true; this.E.relight.add(c, this.cells); this.buildCollision(c); this.setMask(cx, cy, 255); this.lampsDirty = true; this.E.csm.dirty = true; for (const f of this.listeners) f('add', c);
     } });
   }
   async loadDetail(c, k) {

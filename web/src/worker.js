@@ -9,6 +9,7 @@ import { Street } from './street.js';
 import { MARKS, landmark, replaced } from './landmarks.js';
 import { skinOf } from './towers.js';
 import { adapt } from './quarters.js';
+import { relief } from './relief.js';
 
 let names = [''], base = ''; const cache = new Map();
 const quadOf = (b) => { let x = 0, z = 0; for (const p of b.p) { x += p[0]; z += p[1]; } return (x > 0 ? 1 : 0) + (z > 0 ? 2 : 0); };
@@ -30,16 +31,21 @@ function surfOf(c) {
   const surf = new Uint8Array(65536).fill(13), X = c.xy; for (let i = 0; i < c.idx.length; i += 3) { const a = c.idx[i], b = c.idx[i + 1], d = c.idx[i + 2], k = c.ly[a]; const ax = X[a * 2] / 100 + 128, ay = X[a * 2 + 1] / 100 + 128, bx = X[b * 2] / 100 + 128, by = X[b * 2 + 1] / 100 + 128, dx = X[d * 2] / 100 + 128, dy = X[d * 2 + 1] / 100 + 128; const den = (by - dy) * (ax - dx) + (dx - bx) * (ay - dy); if (Math.abs(den) < 1e-6) continue; for (let y = Math.max(0, Math.floor(Math.min(ay, by, dy))); y <= Math.min(255, Math.max(ay, by, dy)); y++) for (let x = Math.max(0, Math.floor(Math.min(ax, bx, dx))); x <= Math.min(255, Math.max(ax, bx, dx)); x++) { const u = ((by - dy) * (x + 0.5 - dx) + (dx - bx) * (y + 0.5 - dy)) / den, v = ((dy - ay) * (x + 0.5 - dx) + (ax - dx) * (y + 0.5 - dy)) / den; if (u >= 0 && v >= 0 && u + v <= 1) surf[y * 256 + x] = k; } }
   return (c.surf = surf);
 }
+/** couleur moyenne des murs d'un bâtiment qui vient d'être maillé */
+function tintOf(m, q) {
+  let r = 0, g = 0, b = 0, w = 0; for (let i = q; i < m.n; i++) { if (Math.abs(m.nor[i * 4 + 1]) > 60) continue; const id = m.mat[i * 4], k = id === M.curtain ? 0.72 : id === M.facade || id < 18 || id === M.paint ? 1 : 0; if (!k) continue; r += m.col[i * 4] * k; g += m.col[i * 4 + 1] * k; b += m.col[i * 4 + 2] * k; w++; }
+  return w ? [r / w * 0.94, g / w * 0.94, b / w * 0.94] : null;
+}
 function baseOf(c) {
   const surf = surfOf(c).slice();
   c.onRoad = (x, z) => { const i = Math.floor(x + 128), j = Math.floor(-z + 128); return i >= 0 && j >= 0 && i < 256 && j < 256 && surf[j * 256 + i] <= 1; };
   const { m: g, water } = ground(c); const st = new Mesh(8192), lamps = []; structures(c, st); props(c, st, lamps);
   const lod1 = [0, 1, 2, 3].map(() => new Mesh(1024)); const foot = [];
   for (const g of c.marks) landmark(lod1[g.q], g.k, g.ox, g.on, 1);
-  for (const b of c.b) { if (!b.gone) building(lod1[b.q], b, 1, null); if (b.mh < 2.4 && b.k !== KIND.roof) foot.push([b.h, b.p.flat()]); }
+  const tints = new Map(); for (const b of c.b) { const L = lod1[b.q], q0 = L.n; if (!b.gone) building(L, b, 1, null); tints.set(b, tintOf(L, q0)); if (b.mh < 2.4 && b.k !== KIND.roof) foot.push([b.h, b.p.flat()]); }
   const sig = []; for (let i = 0; i < c.pr.length; i += 5) if (c.pr[i] === PROP.signal && c.pr[i + 4] !== 1) { const x = c.pr[i + 1] / 100, z = -c.pr[i + 2] / 100, a = c.pr[i + 3] / 1000; sig.push([x + (c.meta.cx + 0.5) * 256, z - (c.meta.cy + 0.5) * 256, a, Math.floor(hash(Math.round(x / 40) * 7 + Math.round(z / 40)) * 255), Math.abs(Math.cos(a)) > 0.7 ? 0 : 128]); }
-  const spots = waiting(c); const out = { spots, sig, surf, ground: g.finish(), water, props: st.finish(), lod1: lod1.map((m) => m.finish()), lamps: Float32Array.from(lamps), trees: Int16Array.from(c.tr), parked: Int16Array.from(c.pk), foot, edges: c.meta.edges, urban: c.meta.urban, poi: c.meta.poi.filter((p) => p[4] || /restaurant|cafe|food|attraction|museum|place_of_worship|station|subway/.test(p[3])).slice(0, 80) };
-  return [out, [surf.buffer, spots.buffer, ...buffersOf(out.ground), ...buffersOf(out.props), ...out.lod1.flatMap(buffersOf), out.lamps.buffer, out.trees.buffer, out.parked.buffer, ...(water ? [water.pos.buffer, water.idx.buffer] : [])]];
+  const rel = relief(c, surf, tints); const spots = waiting(c); const out = { relief: rel, spots, sig, surf, ground: g.finish(), water, props: st.finish(), lod1: lod1.map((m) => m.finish()), lamps: Float32Array.from(lamps), trees: Int16Array.from(c.tr), parked: Int16Array.from(c.pk), foot, edges: c.meta.edges, urban: c.meta.urban, poi: c.meta.poi.filter((p) => p[4] || /restaurant|cafe|food|attraction|museum|place_of_worship|station|subway/.test(p[3])).slice(0, 80) };
+  return [out, [rel.h.buffer, rel.c.buffer, surf.buffer, spots.buffer, ...buffersOf(out.ground), ...buffersOf(out.props), ...out.lod1.flatMap(buffersOf), out.lamps.buffer, out.trees.buffer, out.parked.buffer, ...(water ? [water.pos.buffer, water.idx.buffer] : [])]];
 }
 
 // Enseignes : un atlas par quart de cellule

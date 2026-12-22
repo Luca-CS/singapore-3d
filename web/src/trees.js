@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { renderGroup, Fn, attribute, cameraViewMatrix, float, fract, interleavedGradientNoise, max, mix, normalize, positionGeometry, positionPrevious, positionWorld, cameraPosition, sampler, screenCoordinate, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, wgslFn, sign } from 'three/tsl';
 import { CELL, G, hash } from './shared.js';
 import { U, lampAt } from './engine.js';
+import { giAt } from './gi.js';
 
 const rng = (s) => () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 class Plant {
@@ -69,9 +70,9 @@ export class Flora {
     const leafy = L.w.greaterThan(0.5); const smp = wgslFn(`fn leafTex(t: texture_2d<f32>, s: sampler, u: vec2<f32>) -> vec4<f32> { let dx = dpdx(u) * 0.6; let dy = dpdy(u) * 0.6; var c = textureSampleGrad(t, s, u, dx, dy); let l = clamp(0.5 * log2(max(dot(dx * 2048.0, dx * 2048.0), dot(dy * 1024.0, dy * 1024.0))), 0.0, 6.0); c.a = c.a * (1.0 + l * 0.07); return c; }`)({ t: texture(this.tex), s: sampler(texture(this.tex)), u: uv() }).toVar();
     const bark = texture(this.layers.A, uv()).depth(14); const ign = interleavedGradientNoise(screenCoordinate.xy.add(fract(U.time.mul(7.13)).mul(64).floor().mul(5.588238))); const fin = near < 0 ? float(1) : smoothstep(near * (1 - band), near, d.div(kd)); const fout = float(1).sub(smoothstep(far * (1 - band), far, d.div(kd)));
     m.maskNode = leafy.not().or(smp.a.greaterThan(0.45)).and(fout.greaterThan(ign)).and(near < 0 ? float(1).greaterThan(0) : fin.greaterThan(float(1).sub(ign)));
-    const hue = Q.z, br = Q.w; const lc = smp.rgb.mul(mix(vec3(0.86, 0.98, 0.72), vec3(1.2, 1.06, 0.8), hue)).mul(br).mul(mix(0.38, 1.1, L.x)).mul(L.z.mul(0.44).add(0.78)); const bc = bark.rgb.mul(0.75); m.colorNode = leafy.select(lc, bc); m.roughnessNode = leafy.select(float(0.78), float(0.95)); m.metalness = 0; m.aoNode = mix(0.35, 1, L.x);
+    const hue = Q.z, br = Q.w; const lc = smp.rgb.mul(mix(vec3(0.86, 0.98, 0.72), vec3(1.2, 1.06, 0.8), hue)).mul(br).mul(mix(0.38, 1.1, L.x)).mul(L.z.mul(0.44).add(0.78)); const bc = bark.rgb.mul(0.75); m.colorNode = leafy.select(lc, bc); m.roughnessNode = leafy.select(float(0.78), float(0.95)); m.metalness = 0; 
     const N = normalize(nw); const wrap = normalize(N.add(U.sunN.mul(leafy.select(float(0.35), float(0))))); m.normalNode = normalize(cameraViewMatrix.mul(vec4(wrap, 0)).xyz); const vd = normalize(positionWorld.sub(cameraPosition)); const back = max(vd.dot(U.sunN), 0).pow(3).mul(0.22).mul(L.x);
-    m.emissiveNode = leafy.select(lc.mul(U.sunCol).mul(back).mul(vec3(1.1, 1.15, 0.5)), vec3(0)).add(leafy.select(mix(vec3(lc.dot(vec3(0.3, 0.6, 0.1))), lc, 0.62).mul(0.55), bc).mul(lampAt(N))); void vec2; void sign; return m;
+    m.emissiveNode = leafy.select(lc.mul(U.sunCol).mul(back).mul(vec3(1.1, 1.15, 0.5)), vec3(0)).add(leafy.select(mix(vec3(lc.dot(vec3(0.3, 0.6, 0.1))), lc, 0.62).mul(0.55), bc).mul(lampAt(N))); const G = giAt(N).toVar(); m.aoNode = mix(0.35, 1, L.x).mul(G.a); m.emissiveNode = m.emissiveNode.add(m.colorNode.mul(G.rgb).mul(mix(0.4, 1, L.x))); void vec2; void sign; return m;
   }
 
   update(pos) {
