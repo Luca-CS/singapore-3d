@@ -1,6 +1,6 @@
 // Rendu : WebGPU, ciel, soleil et ombres, occlusion, agrandissement temporel, halo, étalonnage.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cameraPosition, cameraViewMatrix, packNormalToRGB, unpackRGBToNormal, float, fog, fract, luminance, max, mix, mrt, normalView, normalize, output, pass, positionLocal, positionView, positionWorld, renderOutput, rtt, sampler, screenUV, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { Fn, attribute, cameraPosition, cameraViewMatrix, packNormalToRGB, unpackRGBToNormal, float, fog, fract, luminance, max, mix, mrt, normalView, normalize, output, pass, positionLocal, positionView, positionWorld, renderGroup, renderOutput, rtt, sampler, screenUV, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -11,6 +11,7 @@ export const U = {
   sun: uniform(new THREE.Vector3(0.4, 0.8, 0.3)), sunN: uniform(new THREE.Vector3(0.4, 0.8, 0.3)), zen: uniform(new THREE.Color()), hor: uniform(new THREE.Color()), glow: uniform(new THREE.Color()), lit: uniform(new THREE.Color()), shade: uniform(new THREE.Color()),
   night: uniform(0), time: uniform(0), wet: uniform(0), haze: uniform(1), cover: uniform(0.46), lampOrg: uniform(new THREE.Vector2()), sunCol: uniform(new THREE.Color()), ground: uniform(new THREE.Color()),
 };
+for (const k in U) U[k].setGroup(renderGroup); // une seule copie par rendu, et non une par objet
 export const lampTex = new THREE.DataTexture(new Float32Array(256 * 128 * 4), 256, 128, THREE.RGBAFormat, THREE.FloatType); lampTex.needsUpdate = true;
 export const QUALITY = {
   low: { name: 'Basse', scale: 0.55, ao: false, sh: [1024, 1024, 1024], detail: 110, near: 520, trees: 0.6 },

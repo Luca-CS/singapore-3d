@@ -34,16 +34,17 @@ function baseOf(c) {
 const FONTS = ['700 44px "Segoe UI", sans-serif', '800 42px "Trebuchet MS", sans-serif', '700 44px Georgia, serif', '900 42px "Arial Black", sans-serif', '700 42px "Microsoft YaHei", "Segoe UI", sans-serif'];
 const BG = [['#b3261e', '#fff6e0'], ['#f3efe4', '#23292c'], ['#1f4d3f', '#f4e6b8'], ['#e0b02c', '#3a1c10'], ['#22415e', '#ffffff'], ['#2b2b2c', '#f3d9a2'], ['#ffffff', '#b3261e'], ['#7a2f3a', '#f5e9d8']];
 function detailOf(c, q) {
-  const m = new Mesh(60000), sg = new Mesh(256); const W = 1024, RH = 64; let H = 1024; const cv = new OffscreenCanvas(W, H), x = cv.getContext('2d'); let cx = 0, cy = 0, used = false; x.textBaseline = 'middle'; x.textAlign = 'center';
+  const m = new Mesh(60000), sg = new Mesh(256); const W = 1024, RH = 64, H = 2048; const cv = new OffscreenCanvas(W, H), x = cv.getContext('2d'); let cx = 0, cy = 0, used = false; x.textBaseline = 'middle'; x.textAlign = 'center';
   const signs = (w, u0, u1, v0, v1, d, text, kind, seed) => {
     const wd = u1 - u0, ht = v1 - v0; if (wd < 0.4 || ht < 0.15) return; if (!text) { if (kind === 0) w.block(m, u0, u1, v0, v1, 0, d, 0xd8d2c6, M.paint, 170); return; }
     const pw = Math.min(W, Math.max(96, Math.round((RH * wd) / ht))); if (cx + pw > W) { cx = 0; cy += RH; } if (cy + RH > H) return; used = true;
     const [bg, fg] = BG[seed % BG.length]; x.save(); x.beginPath(); x.rect(cx, cy, pw, RH); x.clip(); if (kind === 0) { x.fillStyle = bg; x.fillRect(cx, cy, pw, RH); x.fillStyle = fg; x.fillRect(cx, cy + RH - 5, pw, 2); } x.font = FONTS[(seed >> 3) % FONTS.length]; x.fillStyle = kind === 0 ? fg : kind === 1 ? '#f4f1e8' : '#5a4a42'; if (kind === 2) x.font = '800 60px "Segoe UI", sans-serif'; const tw = x.measureText(text).width, k = Math.min(1, (pw - 14) / tw); x.translate(cx + pw / 2, cy + RH / 2 + 2); x.scale(k, 1); if (kind === 1) { x.lineWidth = 7; x.strokeStyle = '#2f3436'; x.strokeText(text, 0, 0); } x.fillText(text, 0, 0); x.restore();
-    if (kind === 0) w.block(m, u0, u1, v0, v1, 0, d, 0x6a6a68, M.paint, 170); w.face(sg, u0, u1, v0, v1, d + 0.012, 0xffffff, M.shopfront, kind, seed, 0, [cx / W, (cy + RH - 1) / H, (cx + pw) / W, (cy + 1) / H]); cx += pw + 2;
+    if (kind === 0) w.block(m, u0, u1, v0, v1, 0, d, 0x6a6a68, M.paint, 170); w.face(sg, u0, u1, v0, v1, d + 0.012, 0xffffff, M.shopfront, kind, seed, 0, [cx / W, (cy + RH - 1) / 256, (cx + pw) / W, (cy + 1) / 256]); cx += pw + 2;
   };
   for (const b of c.b) if (b.q === q) building(m, b, 0, signs);
-  const out = { mesh: m.finish(), signs: sg.finish(), atlas: used ? cv.transferToImageBitmap() : null };
-  return [out, [...buffersOf(out.mesh), ...buffersOf(out.signs), ...(out.atlas ? [out.atlas] : [])]];
+  const sheets = []; if (used) for (let y = 0; y <= cy; y += 256) { const lv = []; for (let l = 0, w = W, h = 256; l < 11; l++, w = Math.max(1, w >> 1), h = Math.max(1, h >> 1)) { const k = new OffscreenCanvas(w, h), z = k.getContext('2d'); z.imageSmoothingQuality = 'high'; l ? z.drawImage(lv[l - 1], 0, 0, w, h) : z.drawImage(cv, 0, y, W, 256, 0, 0, W, 256); lv.push(k.transferToImageBitmap()); } sheets.push(lv); }
+  const out = { mesh: m.finish(), signs: sg.finish(), sheets };
+  return [out, [...buffersOf(out.mesh), ...buffersOf(out.signs), ...sheets.flat()]];
 }
 
 // Ville lointaine : une maille par tuile de 1 km, chaque bâtiment porte le numéro de sa cellule pour s'effacer quand elle est chargée.

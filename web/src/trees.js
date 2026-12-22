@@ -1,6 +1,6 @@
 // Végétation : arbres procéduraux instanciés (6 silhouettes, 4 niveaux de détail en fondu tramé), massifs et touffes d'herbe.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cameraViewMatrix, float, fract, interleavedGradientNoise, max, mix, normalize, positionGeometry, positionPrevious, positionWorld, cameraPosition, sampler, screenCoordinate, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, wgslFn, sign } from 'three/tsl';
+import { renderGroup, Fn, attribute, cameraViewMatrix, float, fract, interleavedGradientNoise, max, mix, normalize, positionGeometry, positionPrevious, positionWorld, cameraPosition, sampler, screenCoordinate, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, wgslFn, sign } from 'three/tsl';
 import { CELL, G, hash } from './shared.js';
 import { U, lampAt } from './engine.js';
 
@@ -51,14 +51,14 @@ function tuft(kind) { const g = new Plant(), R = rng(77 + kind); if (kind === 0)
 
 const RANGE = [[0, 34], [34, 120], [120, 380], [380, 1100]];
 export class Flora {
-  constructor(E, world, layers) { this.E = E; this.world = world; this.layers = layers; this.focus = uniform(new THREE.Vector3()); this.last = new THREE.Vector3(1e9, 0, 0); this.k = 1; this.sets = []; this.dirty = true; world.listeners.push(() => { this.dirty = true; }); }
+  constructor(E, world, layers) { this.E = E; this.world = world; this.layers = layers; this.focus = uniform(new THREE.Vector3()).setGroup(renderGroup); this.last = new THREE.Vector3(1e9, 0, 0); this.k = 1; this.sets = []; this.dirty = true; world.listeners.push(() => { this.dirty = true; }); }
   async init(base) {
-    const t = await new THREE.TextureLoader().loadAsync(`${base}tex/leaves.webp`); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; t.premultiplyAlpha = false; this.tex = t; this.scale = uniform(1);
+    const t = await new THREE.TextureLoader().loadAsync(`${base}tex/leaves.webp`); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; t.premultiplyAlpha = false; this.tex = t; this.scale = uniform(1).setGroup(renderGroup);
     const mats = RANGE.map((r, i) => this.material(i === 0 ? -10 : r[0], r[1], i === 3)); this.grassMat = this.material(-10, 24, true, 0.25); this.shrubMat = this.material(-10, 95, true, 0.12); this.trees = [];
     for (let k = 0; k < 6; k++) for (let l = 0; l < 4; l++) for (let v = 0; v < (l < 2 ? 2 : 1); v++) { const cap = [[64, 500, 3000, 9000][l]][0]; const o = this.batch(treeGeo(k, l, k * 10 + v + 1), mats[l], cap, l === 0 ? [1, 2, 3, 4] : l === 1 ? [1, 2, 3, 4] : l === 2 ? [1, 3, 4] : [1, 4]); Object.assign(o, { kind: k, lod: l, vr: v, nv: l < 2 ? 2 : 1 }); this.trees.push(o); }
     this.grass = this.batch(tuft(0), this.grassMat, 7000, [1], false); this.shrubs = [1, 2, 3].map((k) => this.batch(tuft(k), this.shrubMat, 3000, [1, 2, 3]));
   }
-  batch(g, mat, cap, layers, cast = true) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4), b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute('ip', a); g.setAttribute('iq', b); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; m.layers.disableAll(); for (const l of layers) m.layers.enable(l); this.E.scene.add(m); return { m, a, b, cap, n: 0, lastN: 0 }; }
+  batch(g, mat, cap, layers, cast = true) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4), b = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); g.setAttribute('ip', a); g.setAttribute('iq', b); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; m.layers.disableAll(); for (const l of layers) m.layers.enable(l); this.E.scene.add(m); return { m, a, b, cap, n: 0, lastN: 0 }; }
   add(o, x, y, z, s, ang, seed, br) { if (o.n >= o.cap) return; const i = o.n++ * 4; const A = o.a.array, B = o.b.array; A[i] = x; A[i + 1] = y; A[i + 2] = z; A[i + 3] = s; B[i] = Math.cos(ang); B[i + 1] = Math.sin(ang); B[i + 2] = seed; B[i + 3] = br; }
   flush(o) { o.m.geometry.instanceCount = o.n; o.m.visible = o.n > 0; if (o.n) { for (const x of [o.a, o.b]) { x.clearUpdateRanges(); x.addUpdateRange(0, o.n * 4); x.needsUpdate = true; } } }
 

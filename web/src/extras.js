@@ -1,6 +1,6 @@
 // Matières secondaires : eau, enseignes.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, interleavedGradientNoise, max, screenCoordinate, screenUV, vec2, cameraPosition, cameraViewMatrix, float, fract, mix, normalize, positionGeometry, positionPrevious, positionWorld, smoothstep, texture, uniform, uv, vec3, vec4, mx_noise_float } from 'three/tsl';
+import { Fn, varying, attribute, interleavedGradientNoise, max, screenCoordinate, screenUV, vec2, cameraPosition, cameraViewMatrix, float, fract, mix, normalize, positionGeometry, positionPrevious, positionWorld, smoothstep, texture, uniform, uv, vec3, vec4, mx_noise_float } from 'three/tsl';
 import { U, lampAt } from './engine.js';
 
 /** Miroir de l'eau : la ville et le ciel vus depuis une caméra retournée sous le plan, en résolution réduite. */
@@ -16,8 +16,19 @@ export function waterMaterial(E) {
     const g = interleavedGradientNoise(screenCoordinate.xy.add(fract(t.mul(9.7)).mul(64).floor().mul(3.77))); const amp = float(0.9).div(d.mul(0.012).add(1)).add(0.05); const o = n.xz.mul(amp).mul(vec2(0.35, 0.9)); const base = vec2(screenUV.x, float(1).sub(screenUV.y)); const r = vec3(0).toVar(); for (let i = 0; i < 4; i++) { const s = g.add(i).div(4).sub(0.5); r.addAssign(texture(mir.rt.texture, base.add(vec2(o.x, o.y.add(s.mul(amp).mul(0.11)))).clamp(0.002, 0.998)).level(0).rgb.min(vec3(6))); } r.divAssign(4);
     const R = V.negate().reflect(n); const sky = mix(U.hor, U.zen, max(R.y, 0).pow(0.5)); const refl = mix(sky, r, mir.on); const deep = mix(vec3(0.012, 0.07, 0.07), vec3(0.028, 0.11, 0.1), mx_noise_float(vec3(p.mul(0.012), 0)).mul(0.5).add(0.5)).mul(U.hor.g.mul(1.1).add(U.sunCol.g.mul(U.sunN.y).mul(0.16))); const gl = max(R.dot(U.sunN), 0).pow(520).mul(2.2); const foam = smoothstep(0.45, 0.95, a.sub(0.55)).mul(k).mul(0.05); return deep.mul(float(1).sub(F)).add(refl.mul(F)).add(U.sunCol.mul(gl)).add(U.hor.mul(foam)); })(); return m;
 }
-export function signMaterial(bitmap) {
-  const t = new THREE.Texture(bitmap); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.5, alphaTest: 0.45 }); const c = texture(t, uv()); m.map = t; m.colorNode = c; m.emissiveNode = c.rgb.mul(U.night.mul(1.1).add(0.03)).add(c.rgb.mul(lampAt(vec3(0, 1, 0)).mul(0.4))); return m;
+/** Enseignes : une seule matière et un atlas commun de N couches de 1024 × 256, remplies directement sur la carte graphique. */
+export class Signs {
+  constructor(E, n = 72) {
+    this.E = E; this.free = Array.from({ length: n }, (_, i) => n - 1 - i); const t = (this.tex = new THREE.DataArrayTexture(new Uint8Array(1024 * 256 * 4 * n), 1024, 256, n)); t.name = 'enseignes'; t.format = THREE.RGBAFormat; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; E.renderer.initTexture(t); t.image.data = null; this.gpu = E.renderer.backend.get(t).texture;
+    const m = (this.mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.5, alphaTest: 0.45 })); const c = texture(t, uv()).depth(varying(attribute('mat', 'vec4').x.mul(255)).round().toInt()); m.colorNode = c; m.emissiveNode = c.rgb.mul(U.night.mul(1.1).add(0.03)).add(c.rgb.mul(lampAt(vec3(0, 1, 0)).mul(0.4)));
+  }
+  /** pose les planches (niveaux de détail compris) et renvoie les couches prises, ou null s'il n'en reste plus */
+  put(g, sheets) {
+    const n = sheets.length; if (this.free.length < n) return null; const s = Array.from({ length: n }, () => this.free.pop()); const q = this.E.renderer.backend.device.queue;
+    sheets.forEach((lv, i) => lv.forEach((im, l) => { if (l < this.gpu.mipLevelCount) q.copyExternalImageToTexture({ source: im }, { texture: this.gpu, mipLevel: l, origin: [0, 0, s[i]] }, [im.width, im.height]); im.close(); }));
+    for (let v = 0; v < g.uv.length / 2; v++) { const l = Math.min(n - 1, Math.floor(g.uv[v * 2 + 1])); g.uv[v * 2 + 1] -= l; g.mat[v * 4] = s[l]; } return s;
+  }
+  drop(s) { if (s) this.free.push(...s); }
 }
 
 /** Pluie : traits instanciés dans une boîte qui suit la caméra. */

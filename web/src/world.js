@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { positionWorld, texture, uv, vec2 } from 'three/tsl';
 import { CELL, TILE } from './shared.js';
 import { U, lampTex, worldMaterial } from './engine.js';
-import { waterMaterial, signMaterial } from './extras.js';
+import { Signs, waterMaterial } from './extras.js';
 
 const geo = (g) => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); b.setAttribute('normal', new THREE.BufferAttribute(g.nor, 4, true)); b.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); b.setAttribute('tint', new THREE.BufferAttribute(g.col, 4, true)); b.setAttribute('mat', new THREE.BufferAttribute(g.mat, 4, true)); b.setIndex(new THREE.BufferAttribute(g.idx, 1)); const [x0, y0, z0, x1, y1, z1] = g.box; b.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)); b.boundingSphere = b.boundingBox.getBoundingSphere(new THREE.Sphere()); return b; };
 
@@ -11,7 +11,7 @@ export class World {
   constructor(E, layers, base) {
     this.E = E; this.base = base; this.cells = new Map(); this.index = new Set(); this.ready = []; this.busy = 0; this.listeners = []; this.pos = new THREE.Vector3(); this.dir = new THREE.Vector3(0, 0, -1); this.stats = { applyMs: 0, tris: 0 };
     this.mask = new THREE.DataTexture(new Uint8Array(256 * 256), 256, 256, THREE.RedFormat); this.mask.needsUpdate = true;
-    this.mat = worldMaterial(layers); this.farMat = worldMaterial(layers, { far: true, maskTex: this.mask }); this.water = waterMaterial(E); this.group = new THREE.Group(); E.scene.add(this.group); this.farTiles = new Map(); this.pending = new Map(); this.seq = 0;
+    this.mat = worldMaterial(layers); this.farMat = worldMaterial(layers, { far: true, maskTex: this.mask }); this.water = waterMaterial(E); this.signs = new Signs(E); this.group = new THREE.Group(); E.scene.add(this.group); this.farTiles = new Map(); this.pending = new Map(); this.seq = 0;
     this.workers = Array.from({ length: Math.max(3, Math.min(6, (navigator.hardwareConcurrency || 8) - 4)) }, () => { const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); w.onmessage = ({ data }) => { const p = this.pending.get(data.id); this.pending.delete(data.id); this.busy--; if (data.err) { console.error(data.err); p.rej(new Error(data.err)); } else p.res(data.ok); }; return w; });
   }
   async init() {
@@ -26,7 +26,7 @@ export class World {
 
   update(pos, dir) {
     this.pos.copy(pos); if (dir) this.dir.copy(dir); const t0 = performance.now(); const q = this.E.q;
-    while (this.ready.length && performance.now() - t0 < (this.boot ? 40 : 2.5)) this.ready.shift()(); this.stats.applyMs = performance.now() - t0;
+    if (this.boot) while (this.ready.length && performance.now() - t0 < 40) this.ready.shift()(); else if (this.ready.length && (this.gap = (this.gap ?? 0) + 1) > 1) { this.gap = 0; this.ready.shift()(); } // une maille toutes les deux images en roulant this.stats.applyMs = performance.now() - t0;
     if (this.busy > (this.boot ? 14 : 8)) return; const R = q.near, cx0 = Math.floor(pos.x / CELL), cy0 = Math.floor(-pos.z / CELL), n = Math.ceil(R / CELL); let best = null, bs = 1e9; const alt = Math.max(0, pos.y - 60);
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
       const cx = cx0 + i, cy = cy0 + j, key = `${cx}_${cy}`; if (!this.index.has(key)) continue; const d = rectDist(pos.x, -pos.z, cx * CELL, cy * CELL, CELL); if (d > R) continue; const c = this.cells.get(key);
@@ -38,6 +38,8 @@ export class World {
   }
   /** de l'eau dans le champ, assez près pour qu'un reflet se voie ? */
   seesWater(cam) { if (cam.position.y > 420) return false; const f = this.fr ?? (this.fr = new THREE.Frustum()), m = this.fm ?? (this.fm = new THREE.Matrix4()), b = this.fb ?? (this.fb = new THREE.Box3()); f.setFromProjectionMatrix(m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth); for (const c of this.cells.values()) if (c.water && c.loaded) { b.min.set(c.cx * CELL, -2, -(c.cy + 1) * CELL); b.max.set((c.cx + 1) * CELL, 0, -c.cy * CELL); if (f.intersectsBox(b)) return true; } return false; }
+  /** un petit objet par matière, pour compiler les shaders d'avance */
+  dummies(x, y, z) { const q = () => ({ pos: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), nor: new Int8Array(12), uv: new Float32Array(6), col: new Uint8Array(12), mat: new Uint8Array(12), idx: new Uint32Array([0, 1, 2]), box: [0, 0, 0, 1, 1, 1] }); const out = [[this.mat, true], [this.farMat, false], [this.signs.mat, false], [this.water, false]].map(([mat, sh]) => { const g = q(); const m = this.mesh(g, mat, sh, mat !== this.water && mat !== this.signs.mat); if (mat === this.water) { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); b.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3)); b.setIndex(new THREE.BufferAttribute(g.idx, 1)); m.geometry = b; m.receiveShadow = false; } m.frustumCulled = false; m.position.set(x, y, z); m.updateMatrix(); this.group.add(m); m.updateMatrixWorld(true); return m; }); return out; }
   get settled() { return this.busy === 0 && !this.ready.length; }
 
   async loadCell(cx, cy, key) {
@@ -51,9 +53,9 @@ export class World {
   }
   async loadDetail(c, k) {
     c.detail[k] = {}; const r = await this.ask(this.wOf(c.cx, c.cy), { type: 'detail', key: c.key, q: k }).catch(() => null); if (!r) return;
-    this.ready.push(() => { if (!c.loaded || !this.cells.has(c.key)) return; const D = c.detail[k]; if (!D) return; if (!r.mesh) { D.mesh = null; return; } D.mesh = this.mesh(r.mesh, this.mat, true, true); c.group.add(D.mesh); D.mesh.updateMatrixWorld(true); if (r.signs && r.atlas) { D.sign = new THREE.Mesh(geo(r.signs), signMaterial(r.atlas)); D.sign.receiveShadow = true; D.sign.matrixAutoUpdate = false; c.group.add(D.sign); D.sign.updateMatrixWorld(true); } if (c.lod1[k]) c.lod1[k].visible = false; });
+    this.ready.push(() => { if (!c.loaded || !this.cells.has(c.key)) return; const D = c.detail[k]; if (!D) return; if (!r.mesh) { D.mesh = null; return; } D.mesh = this.mesh(r.mesh, this.mat, true, true); c.group.add(D.mesh); D.mesh.updateMatrixWorld(true); if (r.signs && r.sheets.length && (D.slots = this.signs.put(r.signs, r.sheets))) { D.sign = new THREE.Mesh(geo(r.signs), this.signs.mat); D.sign.receiveShadow = true; D.sign.matrixAutoUpdate = false; c.group.add(D.sign); D.sign.updateMatrixWorld(true); } if (c.lod1[k]) c.lod1[k].visible = false; });
   }
-  dropDetail(c, k) { const D = c.detail[k]; if (c.lod1[k]) c.lod1[k].visible = true; for (const o of [D.mesh, D.sign]) if (o) { o.removeFromParent(); o.geometry.dispose(); if (o === D.sign) { o.material.map?.dispose(); o.material.dispose(); } } c.detail[k] = null; }
+  dropDetail(c, k) { const D = c.detail[k]; if (c.lod1[k]) c.lod1[k].visible = true; for (const o of [D.mesh, D.sign]) if (o) { o.removeFromParent(); o.geometry.dispose(); } this.signs.drop(D.slots); c.detail[k] = null; }
   unload(key, c) { for (let k = 0; k < 4; k++) if (c.detail[k]) this.dropDetail(c, k); c.group.traverse((o) => o.geometry?.dispose()); this.group.remove(c.group); this.cells.delete(key); this.setMask(c.cx, c.cy, 0); this.workers[this.wOf(c.cx, c.cy) % this.workers.length].postMessage({ type: 'drop', key }); this.lampsDirty = true; for (const f of this.listeners) f('remove', c); }
   setMask(cx, cy, v) { this.mask.image.data[(cy + 128) * 256 + cx + 128] = v; this.mask.needsUpdate = true; }
 

@@ -1,18 +1,18 @@
 // Trois cartes d'ombre concentriques autour du joueur : 1 et 2 chaque image, la 3 (loin) seulement quand il a bougé.
 import { Matrix4, Object3D, ShadowBaseNode, Vector3 } from 'three/webgpu';
-import { Fn, If, float, interleavedGradientNoise, positionWorld, screenCoordinate, shadow, uniform, vec3, abs, max } from 'three/tsl';
+import { Fn, If, float, interleavedGradientNoise, positionWorld, renderGroup, screenCoordinate, shadow, uniform, vec3, abs, max } from 'three/tsl';
 
 class LwLight extends Object3D { constructor() { super(); this.target = new Object3D(); } }
 const _m = new Matrix4(), _i = new Matrix4(), _c = new Vector3(), _d = new Vector3(), _up = new Vector3(0, 1, 0);
 
 export class Cascades extends ShadowBaseNode {
   static get type() { return 'SgCascades'; }
-  constructor(light, cfg) { super(light); this.cfg = cfg; this.focus = new Vector3(); this.items = null; this.lx = uniform(new Vector3(1, 0, 0)); this.ly = uniform(new Vector3(0, 0, 1)); this.dirty = true; this.frameNo = 0; }
+  constructor(light, cfg) { super(light); this.cfg = cfg; this.focus = new Vector3(); this.items = null; this.lx = uniform(new Vector3(1, 0, 0)).setGroup(renderGroup); this.ly = uniform(new Vector3(0, 0, 1)).setGroup(renderGroup); this.dirty = true; this.frameNo = 0; }
   init() {
     this.items = this.cfg.map((c) => {
       const l = new LwLight(); l.castShadow = true; const s = this.light.shadow.clone(); s.mapSize.set(c.size, c.size); s.bias = c.bias; s.normalBias = c.normalBias; s.radius = c.soft ?? 1.5; s.autoUpdate = false; s.needsUpdate = true;
       const k = s.camera; k.left = -c.r; k.right = c.r; k.top = c.r; k.bottom = -c.r; k.near = 1; k.far = c.depth; k.updateProjectionMatrix(); l.shadow = s; k.layers.set(0); k.layers.enable(c.layer);
-      return { c, l, node: shadow(l, s), center: uniform(new Vector3()), last: new Vector3(1e9, 0, 0) };
+      return { c, l, node: shadow(l, s), center: uniform(new Vector3()).setGroup(renderGroup), last: new Vector3(1e9, 0, 0) };
     });
   }
   build(builder) { builder.addSequentialNode(this); return super.build(builder); }
