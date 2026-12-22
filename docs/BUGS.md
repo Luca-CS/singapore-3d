@@ -313,6 +313,13 @@ Les tuiles qui quittent la sélection perdent toutes leur collision dans la mêm
 - **Enseignes** : 88 copies d'images dans une seule image, avec attente entre deux files de la carte. Elles partent en pixels bruts, une planche par image.
 - **Mesuré à Orchard** : pire image de 244 à 19 ms.
 
+### Le vélo n'avançait plus (livré par erreur dans la version de 11:51, commit 43846b7)
+- **Vu** : la vitesse monte, le vélo reste sur place.
+- **Cause** : un commentaire `//` inséré au milieu d'une ligne de `player.js` désactivait toute la fin de la ligne, déplacement compris.
+- **Pourquoi les contrôles ne l'ont pas vu** : le pilote automatique de `ride.mjs` replaçait le vélo quand il prenait du retard, et la distance affichée était la vitesse cumulée. Les mesures d'À-coups faites avec cette version portaient donc sur un déplacement par bonds.
+- **Correction** : commentaire fermé, trajets mesurés de nouveau.
+- **Contrôles ajoutés** : `features.mjs` appuie sur de vraies touches et mesure les mètres parcourus et le virage ; `ride.mjs` compte la distance réelle et échoue si elle est trop courte ; `depart.mjs` rejoue l'accueil, le départ et la téléportation dans la version livrée, avant chaque livraison.
+
 ### Limites connues
 - Une image isolée de 50 ms peut encore se produire au tout début d'une partie.
 - Marina South et The Float sont des chantiers dans OpenStreetMap : sol brun.

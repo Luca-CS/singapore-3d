@@ -1,7 +1,7 @@
 // Identifiants de matière partagés par les générateurs de géométrie et le shader unique du monde.
 export const M = {
   asphalt: 0, service: 1, sidewalk: 2, path: 3, plaza: 4, grass: 5, forest: 6, sand: 7, court: 8, plaster: 9, rooftile: 10, concrete: 11, wood: 12, metal: 13, bark: 14, flatroof: 15, peranakan: 16, brick: 17,
-  paint: 20, gloss: 21, marking: 22, glass: 23, facade: 24, curtain: 25, light: 26, louvre: 27, screen: 29, dark: 30, shopfront: 31, steel: 32,
+  paint: 20, gloss: 21, marking: 22, glass: 23, facade: 24, curtain: 25, light: 26, louvre: 27, goods: 28, screen: 29, dark: 30, shopfront: 31, steel: 32,
 };
 // Styles de façade. bay × fh : trame en mètres ; w, h, sill : fenêtre en fraction de la trame ; d : retrait ; t : type
 // t : 0 fenêtre percée, 1 coursive ouverte, 2 mur-rideau, 3 parking ouvert, 4 volets de shophouse, 5 balcons, 6 bardage

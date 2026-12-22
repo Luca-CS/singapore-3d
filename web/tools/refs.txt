@@ -1,0 +1,71 @@
+# identifiant|nombre|catégories Wikimedia Commons à essayer, séparées par « ; »
+uob|3|UOB Plaza One;UOB Plaza
+orp|3|OUB Centre;One Raffles Place
+republic|3|Republic Plaza
+ocbc|3|OCBC Centre
+capitaspring|3|CapitaSpring
+capitagreen|3|CapitaGreen
+guoco|3|Guoco Tower
+mbfc|3|Marina Bay Financial Centre
+ocean|1|Ocean Financial Centre
+orq|2|One Raffles Quay
+asiasq|2|Asia Square
+sail|3|The Sail @ Marina Bay
+marinaone|3|Marina One;Marina One (Singapore)
+capitaltower|2|Capital Tower, Singapore
+frasers|2|Frasers Tower
+fullerton|2|The Fullerton Hotel Singapore
+gallery|2|National Gallery Singapore
+supreme|2|Supreme Court of Singapore
+raffleshotel|3|Raffles Hotel
+standrew|2|Saint Andrew's Cathedral, Singapore
+swissotel|2|Swissôtel The Stamford
+southbeach|3|South Beach Tower;South Beach, Singapore;South Beach (Singapore)
+duo|3|Duo (building complex);DUO Singapore;Duo (Singapore);DUO
+gateway|3|The Gateway, Singapore
+parkview|3|Parkview Square
+concourse|3|The Concourse
+duxton|3|The Pinnacle@Duxton
+peoplespark|3|People's Park Complex
+goldenmile|3|Golden Mile Complex
+ion|3|ION Orchard
+ngeeann|2|Ngee Ann City
+tangs|2|Tang Plaza;Tangs;Singapore Marriott Hotel
+wheelock|2|Wheelock Place
+laupasat|2|Lau Pa Sat;Telok Ayer Market
+mica|2|Old Hill Street Police Station
+firestation|2|Central Fire Station, Singapore;Central Fire Station (Singapore)
+chijmes|2|CHIJMES;Chijmes
+nlb|2|National Library, Singapore;National Library Building, Singapore
+thianhock|2|Thian Hock Keng;Thian Hock Keng Temple
+interlace|2|The Interlace
+reflections|2|Reflections at Keppel Bay
+parkroyal|3|Parkroyal on Pickering;PARKROYAL on Pickering
+oasia|3|Oasia Hotel Downtown
+tekka|2|Tekka Centre;Tekka Market
+millenia|2|Millenia Tower
+suntec|2|Suntec City
+istana|2|The Istana;Istana, Singapore;Istana (Singapore)
+capitol|2|Capitol Building, Singapore;Capitol Theatre, Singapore;Capitol Theatre (Singapore)
+shop_front|5|Temple Street, Singapore;Pagoda Street;Pagoda Street, Singapore;Smith Street, Singapore
+shop_any|6|Shophouses in Singapore
+shop_keong|3|Keong Saik Road
+shop_koon|3|Koon Seng Road
+shop_joo|3|Joo Chiat;Joo Chiat Road
+shop_india|5|Little India, Singapore
+haji|4|Haji Lane
+arab|3|Bussorah Street;Arab Street, Singapore
+boatquay|3|Boat Quay
+clarke|3|Clarke Quay
+kopitiam|4|Kopitiams in Singapore;Kopitiam;Coffeehouses in Singapore
+hawker|5|Hawker centres in Singapore
+hdb_block|6|Public housing in Singapore;HDB flats;Housing and Development Board
+hdb_toa|3|Toa Payoh;Public housing in Toa Payoh
+hdb_tiong|3|Tiong Bahru;Tiong Bahru Estate
+hdb_new|3|Punggol
+rochor|2|Rochor Centre
+condo|4|Condominiums in Singapore;Apartment buildings in Singapore
+people|4|Orchard Road
+chinatown|4|Chinatown, Singapore
+bungalow|3|Black and white bungalows;Black and White bungalows in Singapore;Bungalows in Singapore
+fiveway|3|Five-foot ways in Singapore;Five foot way;Five-foot way

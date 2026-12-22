@@ -1,6 +1,6 @@
 // Rendu : WebGPU, ciel, soleil et ombres, occlusion, agrandissement temporel, halo, étalonnage.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cameraPosition, cameraViewMatrix, packNormalToRGB, unpackRGBToNormal, float, fog, fract, luminance, max, mix, mrt, normalView, normalize, output, pass, positionLocal, positionView, positionWorld, renderGroup, renderOutput, rtt, sampler, screenUV, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { Fn, attribute, cameraPosition, cameraViewMatrix, packNormalToRGB, unpackRGBToNormal, float, fog, fract, luminance, max, mix, mrt, normalView, normalize, output, pass, positionLocal, positionView, positionWorld, renderGroup, renderOutput, rtt, sampler, screenUV, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -112,6 +112,8 @@ export function worldMaterial(layers, { far = false, maskTex = null } = {}) {
   const m = new THREE.MeshStandardNodeMaterial(); const tint = varying(attribute('tint', 'vec4')), mt = varying(attribute('mat', 'vec4').mul(255)); 
   const nrm = varying(attribute('normal', 'vec3')); const s = surface({ tA: texture(layers.A), sA: sampler(texture(layers.A)), tN: texture(layers.B), sN: sampler(texture(layers.B)), wp: positionWorld, n0: nrm, uv: uv(), tint, mt, eye: cameraPosition, night: U.night, time: U.time, wet: U.wet }).toVar();
   const alb = s.element(0), nn = s.element(1), em = s.element(2); m.colorNode = alb.rgb; m.roughnessNode = alb.a; m.metalnessNode = nn.a; m.normalNode = normalize(cameraViewMatrix.mul(vec4(nn.xyz, 0)).xyz); m.aoNode = em.a; m.emissiveNode = em.rgb.add(alb.rgb.mul(lampAt(nn.xyz)));
+  if (!far) { // toiles, stores et vêtements pendus : léger mouvement d'air
+    const cloth = attribute('mat', 'vec4').w.mul(255).round().equal(3); const w = sin(U.time.mul(2.1).add(positionLocal.x.mul(1.9)).add(positionLocal.z.mul(1.6))).mul(0.022).add(sin(U.time.mul(3.7).add(positionLocal.x.mul(4.3)).add(positionLocal.y.mul(3))).mul(0.011)); m.positionNode = positionLocal.add(attribute('normal', 'vec3').mul(cloth.select(w, 0))); }
   if (far) { const cell = attribute('tint', 'vec4').w.mul(255); const o = uniform(new THREE.Vector2()).onObjectUpdate(({ object }, self) => self.value.set(object.userData.cx ?? 0, object.userData.cy ?? 0)); const c = o.add(vec2(cell.mod(4), cell.div(4).floor())).add(0.5).div(256); const on = texture(maskTex, c).level(0).r; m.positionNode = on.greaterThan(0.5).select(vec3(0, -900, 0), positionLocal); }
   return m;
 }

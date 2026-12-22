@@ -3,6 +3,7 @@ import earcut from 'earcut';
 import { Mesh, Wall } from './mesh.js';
 import { M, STYLES } from './mats.js';
 import { KIND, hash } from './shared.js';
+import { FOODY, shopAt } from './street.js';
 
 const pick = (a, h) => a[Math.min(a.length - 1, Math.floor(h * a.length))];
 const PAL = {
@@ -66,7 +67,7 @@ const inPoly = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i
 /**
  * Construit un bâtiment dans m. lod 0 = détaillé, 1 = simple. signs(w, u0, u1, v0, v1, d, texte, teinte) reçoit les enseignes.
  */
-export function building(m, b, lod, signs) {
+export function building(m, b, lod, signs, street = null) {
   const tall = b.h > 40, sid = tall && b.nm ? (b.nm & 65535) * 131 : b.id % 60000; const S = (n) => hash(sid * 7 + n), seed = Math.floor(S(1) * 255); let k = b.k;
   if (tall && (k <= KIND.shophouse || k === KIND.house || k === KIND.colonial || k === KIND.temple || (b.nm && (k === KIND.glass || k === KIND.office)))) k = S(9) > 0.42 ? KIND.glass : KIND.office; // un immeuble en plusieurs volumes garde un seul style
   let st = STYLES[k] ?? STYLES[0], si = k;
@@ -86,7 +87,7 @@ export function building(m, b, lod, signs) {
   if (b.col !== null) wall = k === KIND.glass ? mixc(b.col, 0x5a7280, 0.35) : b.col;
 
   // Hauteur d'étage réelle
-  const nf = Math.max(1, Math.min(90, b.lv || Math.round(H / st.fh))); const par = b.rs === 0 && k !== KIND.house && k !== KIND.shophouse ? Math.min(1.1, H * 0.12) : 0; const gh = base ? 0 : Math.min((H - par) / nf * 1.25, { [KIND.glass]: 7, [KIND.office]: 5.5, [KIND.mall]: 5.6, [KIND.shophouse]: 4.1 }[k] ?? 3.8);
+  const nf = Math.max(1, Math.min(90, b.lv || Math.round(H / st.fh))); const par = b.rs === 0 && k !== KIND.house && k !== KIND.shophouse ? Math.min(1.1, H * 0.12) : 0; const gh = base ? 0 : b.hawker && nf < 2 ? Math.min(5.6, H - par) : Math.min((H - par) / nf * 1.25, { [KIND.glass]: 7, [KIND.office]: 5.5, [KIND.mall]: 5.6, [KIND.shophouse]: 4.1 }[k] ?? 3.8);
   const fh = nf > 1 || base ? (H - par - gh) / (base ? nf : nf - 1) : H - par - gh || H; const yOf = (f) => (base ? base + f * fh : f === 0 ? 0 : gh + (f - 1) * fh);
 
   // Toit
@@ -105,7 +106,7 @@ export function building(m, b, lod, signs) {
     if (w.nb) { if (w.nb >= y1 - 0.3) { gable(m, w, rf, y1, wall, seed); continue; } w.face(m, 0, w.len, w.nb - 0.1, y1, 0, k === KIND.glass ? wall : mixc(wall, 0xd8d4ca, 0.35), k === KIND.glass ? M.curtain : M.plaster, si, seed); gable(m, w, rf, y1, wall, seed); if (par && lod === 0) parapet(m, w, y1, par, trim); continue; }
     gable(m, w, rf, y1, wall, seed);
     if (w.len < 1.3) { w.face(m, 0, w.len, y0, y1, 0, wall, k === KIND.glass ? M.curtain : k === KIND.industrial ? M.metal : M.plaster, si, seed); continue; }
-    const ctx = { b, m, w, lod, wall, trim, acc, seed, S, nf, fh, gh, base, top: y1 - par, y1, par, yOf, signs, area, st, si, front };
+    const ctx = { b, m, w, lod, wall, trim, acc, seed, S, nf, fh, gh, base, top: y1 - par, y1, par, yOf, signs, area, st, si, front, street };
     if (k === KIND.shophouse) shophouseWall(ctx); else if (k === KIND.glass) curtainWall(ctx); else plainWall(ctx);
     if (par) { w.face(m, 0, w.len, y1 - par, y1, 0, k === KIND.glass ? wall : trim, k === KIND.glass ? M.curtain : M.plaster, si, seed); if (lod === 0 || top > 25) parapet(m, w, y1, par, trim); }
   }
@@ -151,9 +152,8 @@ function curtainWall(c) {
 }
 
 // ── Murs à fenêtres ──
-const SHOPN = ['KOPI', 'MINIMART', 'BAKERY', 'PHARMACY', 'NOODLES', 'TEXTILES', 'HARDWARE', 'TAILOR', 'OPTICAL', 'FLORIST', 'BOOKS', 'LAUNDRY'];
 function plainWall(c) {
-  const { b, m, w, lod, wall, trim, acc, seed, S, nf, base, top, yOf, signs, gh } = c; const k = b.k; let si = c.si; let st = c.st;
+  const { b, m, w, lod, wall, trim, acc, seed, S, nf, base, top, yOf, signs, gh, street } = c; const k = b.k; let si = c.si; let st = c.st;
   const long = w.len > 24; const corridor = k === KIND.hdb && long && (S(11) < 0.55 ? w.i % 2 === 0 : w.i % 2 === 1); if (corridor) { si = 15; st = STYLES[15]; }
   const nb = Math.max(1, Math.round(w.len / st.bay)), bw = w.len / nb; const mt = k === KIND.industrial ? M.metal : k === KIND.office && S(12) < 0.4 ? M.concrete : k === KIND.construction ? M.concrete : M.plaster;
   const blind = k === KIND.hdb && w.len < 14 && w.len > 5 && S(13) < 0.8; // pignon d'un bloc HDB : numéro peint
@@ -161,19 +161,20 @@ function plainWall(c) {
     w.face(m, 0, w.len, base, top, 0, wall, M.plaster, 0, seed); const u = w.len * 0.5; w.face(m, u - 0.9, u + 0.9, yOf(1), top, 0.015, acc, M.plaster, 0, seed);
     const no = b.no; if (no && nf > 4) signs?.(w, u - 1.9, u + 1.9, top - 4.4, top - 1.6, 0.03, no, 2, seed); return;
   }
-  const lim = lod ? 0 : Math.min(nf, k === KIND.hdb || k === KIND.condo ? 9 : 8); const gfShop = !base && (k === KIND.mall || k === KIND.office || (k === KIND.low && w.front));
+  const lim = lod ? 0 : Math.min(nf, k === KIND.hdb || k === KIND.condo ? 9 : 8); const gfHawk = !base && b.hawker && w.len > 5; const gfShop = !base && !gfHawk && (k === KIND.mall || k === KIND.office || (k === KIND.low && w.front));
   // Partie haute (ou tout, en version simple) : dessinée par le shader, même trame
   const flat = (f0, f1) => { if (f1 > f0) w.face(m, 0, w.len, yOf(f0), f1 >= nf ? top : yOf(f1), 0, wall, M.facade, si, seed, 0, [0, f0, nb, f1]); };
   if (lod) {
-    if (gfShop) { w.face(m, 0, w.len, 0, gh, 0, 0xcfc9be, M.shopfront, 0, seed, 0, [0, 0, w.len, gh]); flat(1, nf); }
+    if (gfHawk) { w.face(m, 0, w.len, 0, gh, 0, trim, M.shopfront, 5, seed, 0, [0, 0, w.len, gh]); flat(1, nf); }
+    else if (gfShop) { w.face(m, 0, w.len, 0, gh, 0, 0xcfc9be, M.shopfront, 0, seed, 0, [0, 0, w.len, gh]); flat(1, nf); }
     else if (k === KIND.hdb && !base) { w.face(m, 0, w.len, 0, gh, 0, wall, M.shopfront, 4, seed, 0, [0, 0, w.len, gh]); flat(1, nf); } else flat(0, nf);
   } else {
     let f0 = 0;
-    if (gfShop) { shopfronts(c, 0, w.len, 0.14, gh); f0 = 1; } else if (k === KIND.hdb && !base) { voidDeck(c); f0 = 1; }
+    if (gfHawk) { street ? street.hawker(c) : voidDeck(c); f0 = 1; } else if (gfShop) { shopfronts(c, 0, w.len, 0.14, gh); f0 = 1; } else if (k === KIND.hdb && !base) { voidDeck(c); f0 = 1; }
     for (let f = f0; f < lim; f++) { const v0 = yOf(f), v1 = f + 1 >= nf ? top : yOf(f + 1), fh = v1 - v0;
       if (st.t === 3) { slots(c, v0, v1, k); continue; } if (corridor) { corridorFloor(c, f, v0, v1, nb, bw); continue; }
       for (let i = 0; i < nb; i++) { const u0 = i * bw, u1 = u0 + bw; const o = [u0 + bw * (0.5 - st.w / 2), u0 + bw * (0.5 + st.w / 2), v0 + fh * st.sill, Math.min(v1 - 0.12, v0 + fh * (st.sill + st.h))]; if (st.t === 5) balcony(c, u0, u1, v0, v1, i, f); else windowCell(c, u0, u1, v0, v1, o, i, f, mt, st); } }
-    if (lim < nf) flat(lim, nf);
+    if (lim < nf) flat(lim, nf); else if (f0 && nf === 1 && gh < top - 0.05) w.face(m, 0, w.len, gh, top, 0, wall, mt, 0, seed);
     if (k === KIND.colonial || (k === KIND.low && S(14) < 0.5) || k === KIND.office) for (let f = 1; f < lim; f++) w.block(m, 0, w.len, yOf(f) - 0.12, yOf(f) + 0.06, 0, k === KIND.colonial ? 0.16 : 0.07, trim, M.plaster, 0, seed);
     if (k === KIND.colonial) { w.block(m, 0, w.len, top - 0.7, top - 0.1, 0, 0.55, trim, M.plaster, 0, seed); for (let i = 0; i <= nb; i++) { const u = Math.max(0, Math.min(w.len - 0.5, i * bw - 0.25)); w.block(m, u, u + 0.5, 0.2, top - 0.7, 0, 0.22, trim, M.plaster, 0, seed); } }
     if (k === KIND.house && w.front && nf > 1 && w.len > 6) { const u = w.len * (0.3 + 0.3 * S(15)); w.block(m, u - 1.7, u + 1.7, 2.75, 2.95, 0, 2.6, trim, M.plaster, 0, seed); for (const q of [-1.55, 1.35]) w.block(m, u + q, u + q + 0.2, 0, 2.75, 2.3, 2.5, trim, M.plaster, 0, seed); }
@@ -217,23 +218,23 @@ function corridorFloor(c, f, v0, v1, nb, bw) {
     if (r > 0.7) { const p = w.pt(u0 + bw * 0.5, 0, -D + 0.3); m.cyl(p[0], p[2], v0 + 0.03, v0 + 0.35, 0.12, 0.17, 7, 0xa0634a, M.paint, 200); m.cyl(p[0], p[2], v0 + 0.35, v0 + 1.0, 0.3, 0.1, 6, 0x4f7a3a, M.grass, 0, rs); } }
   w.face(m, 0, L, v1 - 0.13, v1 - 0.125, -D, trim, M.plaster); const q = Math.max(1, Math.round(L / (bw * 3))); for (let i = 0; i <= q; i++) { const u = Math.max(0, Math.min(L - 0.3, (i / q) * L - 0.15)); w.block(m, u, u + 0.3, v0, v1, -0.3, 0.03, trim, M.plaster, 0, seed); }
 }
-function voidDeck(c) { const { m, w, gh, trim, wall, acc, seed, S, b } = c; const L = w.len, q = Math.max(1, Math.round(L / 6.6)); w.face(m, 0, L, 0.14, gh, -7.5, lum(wall, 0.93), M.plaster, 0, seed); w.block(m, 0, L, gh - 0.55, gh, -0.4, 0.02, trim, M.plaster, 0, seed);
+function voidDeck(c) { const { m, w, gh, trim, wall, acc, seed, S, b, street } = c; const L = w.len, q = Math.max(1, Math.round(L / 6.6)); w.face(m, 0, L, 0.14, gh, -7.5, lum(wall, 0.93), M.plaster, 0, seed); w.block(m, 0, L, gh - 0.55, gh, -0.4, 0.02, trim, M.plaster, 0, seed);
   for (let i = 0; i <= q; i++) { const u = Math.max(0, Math.min(L - 0.5, (i / q) * L - 0.25)); w.block(m, u, u + 0.5, 0, gh - 0.5, -0.8, 0, i % 3 === 1 ? acc : trim, M.plaster, 0, seed); w.block(m, u, u + 0.5, 0, gh - 0.5, -4.6, -4.1, trim, M.plaster, 0, seed); }
   m.quad([...w.pt(0, gh - 0.02, -7.5), ...w.pt(L, gh - 0.02, -7.5), ...w.pt(L, gh - 0.02, 0), ...w.pt(0, gh - 0.02, 0)], [0, -1, 0], [0, 0, L, 7.5], 0xe9e6df, M.plaster, 0, seed); m.quad([...w.pt(0, 0.15, 0), ...w.pt(L, 0.15, 0), ...w.pt(L, 0.15, -7.5), ...w.pt(0, 0.15, -7.5)], [0, 1, 0], [0, 0, L, 7.5], 0xe6e2da, M.path, 0, seed);
-  for (let i = 0; i < q; i++) if (hash(b.id + i * 5) < 0.35) { const u = (i + 0.5) / q * L; const p = w.pt(u, 0, -2.4); m.cyl(p[0], p[2], 0.15, 0.85, 0.12, 0.12, 8, 0xc9c4ba, M.concrete); m.cyl(p[0], p[2], 0.85, 0.93, 0.6, 0.6, 14, 0xc96f4a, M.concrete, 0, 0, true); for (let s = 0; s < 4; s++) { const a = s * 1.57 + 0.4; m.cyl(p[0] + Math.cos(a) * 1.05, p[2] + Math.sin(a) * 1.05, 0.15, 0.6, 0.18, 0.2, 9, 0xc9c4ba, M.concrete, 0, 0, true); } } void S; }
+  for (let i = 0; i < q; i++) if (hash(b.id + i * 5) < 0.35) { const u = (i + 0.5) / q * L; const p = w.pt(u, 0, -2.4); m.cyl(p[0], p[2], 0.15, 0.85, 0.12, 0.12, 8, 0xc9c4ba, M.concrete); m.cyl(p[0], p[2], 0.85, 0.93, 0.6, 0.6, 14, 0xc96f4a, M.concrete, 0, 0, true); for (let s = 0; s < 4; s++) { const a = s * 1.57 + 0.4; m.cyl(p[0] + Math.cos(a) * 1.05, p[2] + Math.sin(a) * 1.05, 0.15, 0.6, 0.18, 0.2, 9, 0xc9c4ba, M.concrete, 0, 0, true); const sd = hash(b.id * 7 + i * 5 + s); if (sd < 0.45) street?.man([p[0] + Math.cos(a) * 1.05, 0, p[2] + Math.sin(a) * 1.05], 0.28, Math.PI - a, 1, 0, sd * 2.2, sd < 0.3 ? 8 : -1); } } void S; }
 function slots(c, v0, v1, k) { const { m, w, wall, trim, seed } = c; const L = w.len, D = k === KIND.construction ? 5 : 3.5; w.block(m, 0, L, v0 - 0.18, v0 + 0.16, -D, 0.02, trim, M.concrete, 0, seed); if (k !== KIND.construction) w.block(m, 0, L, v0 + 0.1, v0 + 1.1, -0.15, 0.03, wall, M.plaster, 0, seed); w.face(m, 0, L, v0, v1, -D, 0x6d6a66, M.dark, 0, seed); const q = Math.max(1, Math.round(L / 8)); for (let i = 0; i <= q; i++) { const u = Math.max(0, Math.min(L - 0.4, (i / q) * L - 0.2)); w.block(m, u, u + 0.4, v0, v1, -0.7, 0, trim, M.concrete, 0, seed); } m.quad([...w.pt(0, v1 - 0.18, -D), ...w.pt(L, v1 - 0.18, -D), ...w.pt(L, v1 - 0.18, 0), ...w.pt(0, v1 - 0.18, 0)], [0, -1, 0], [0, 0, L, D], 0xbdb9b2, M.concrete, 0, seed); }
 
 function shopfronts(c, a, bEnd, v0, v1) { // suite de boutiques avec bandeau d'enseigne et store
-  const { m, w, wall, trim, seed, b, signs, S } = c; const L = bEnd - a, q = Math.max(1, Math.round(L / 5.2)), bw = L / q; const hs = Math.min(0.85, (v1 - v0) * 0.2); w.face(m, a, bEnd, 0, v0, 0, trim, M.concrete);
-  for (let i = 0; i < q; i++) { const u0 = a + i * bw, u1 = u0 + bw, r = hash(b.id * 17 + i * 91 + w.i * 7), rs = Math.floor(r * 255); const o = [u0 + 0.28, u1 - 0.28, v0 + 0.02, v1 - hs - 0.25];
-    w.pierced(m, u0, u1, v0, v1, o, wall, M.plaster, 0, seed); w.reveal(m, o[0], o[1], o[2], o[3], -0.35, 0, lum(wall, 0.8), M.plaster, 0, seed); if (r < 0.12) w.face(m, o[0], o[1], o[2], o[3], -0.3, 0xa9aeb0, M.louvre, 2, rs); else { w.face(m, o[0], o[1], o[2], o[3], -0.35, 0xffffff, M.glass, 2, rs, 0, [0, 0, o[1] - o[0], o[3] - o[2]]); for (const t of [0, 0.32, 0.55, 1]) { const u = o[0] + (o[1] - o[0] - 0.07) * t; w.face(m, u, u + 0.07, o[2], o[3], -0.31, 0x3a3d3e, M.paint, 90); } w.face(m, o[0], o[1], o[2], o[2] + 0.12, -0.31, 0x3a3d3e, M.paint, 90); }
-    signs?.(w, u0 + 0.35, u1 - 0.35, v1 - hs - 0.12, v1 - 0.12, 0.09, b.shops?.[i] ?? (r > 0.55 ? pick(SHOPN, hash(rs * 3 + i)) : ''), 0, rs);
-    if (r > 0.4) { const col = pick([0xb8463a, 0x2f6a52, 0xe8e2d4, 0x2d5476, 0xd8a03c], hash(rs + 5)); const y = v1 - hs - 0.2; m.quad([...w.pt(u0 + 0.2, y - 0.5, 1.25), ...w.pt(u1 - 0.2, y - 0.5, 1.25), ...w.pt(u1 - 0.2, y, 0.04), ...w.pt(u0 + 0.2, y, 0.04)], [w.nx * 0.38, 0.92, w.nz * 0.38], [0, 0, bw, 1.3], col, M.paint, 225, 0, 1); w.face(m, u0 + 0.2, u1 - 0.2, y - 0.72, y - 0.5, 1.25, col, M.paint, 225, 0, 1); } } void S;
+  const { m, w, wall, trim, seed, b, signs, S, street } = c; const L = bEnd - a, q = Math.max(1, Math.round(L / 5.2)), bw = L / q; const hs = Math.min(0.85, (v1 - v0) * 0.2); w.face(m, a, bEnd, 0, v0, 0, trim, M.concrete);
+  for (let i = 0; i < q; i++) { const u0 = a + i * bw, u1 = u0 + bw, r = hash(b.id * 17 + i * 91 + w.i * 7), rs = Math.floor(r * 255), shop = shopAt(b, i, b.id * 5 + w.i * 3); const o = [u0 + 0.28, u1 - 0.28, v0 + 0.02, v1 - hs - 0.25];
+    w.pierced(m, u0, u1, v0, v1, o, wall, M.plaster, 0, seed); w.reveal(m, o[0], o[1], o[2], o[3], -0.35, 0, lum(wall, 0.8), M.plaster, 0, seed); if (r < 0.12) w.face(m, o[0], o[1], o[2], o[3], -0.3, 0xa9aeb0, M.louvre, 2, rs); else { w.face(m, o[0], o[1], o[2], o[3], -0.35, 0xffffff, M.glass, 2, rs, 16 + shop.t, [0, 0, o[1] - o[0], o[3] - o[2]]); for (const t of [0, 0.32, 0.55, 1]) { const u = o[0] + (o[1] - o[0] - 0.07) * t; w.face(m, u, u + 0.07, o[2], o[3], -0.31, 0x3a3d3e, M.paint, 90); } w.face(m, o[0], o[1], o[2], o[2] + 0.12, -0.31, 0x3a3d3e, M.paint, 90); }
+    signs?.(w, u0 + 0.35, u1 - 0.35, v1 - hs - 0.12, v1 - 0.12, 0.09, r < 0.12 ? '' : shop.n, 0, rs); if (street && r >= 0.12 && street.free(w, (u0 + u1) / 2, 1.2)) { const deep = street.free(w, (u0 + u1) / 2, 2.6) ? 2.4 : 1.3; street.front(w, shop.t, o[0] + (o[1] - o[0]) * 0.02, o[0] + (o[1] - o[0]) * 0.98, 0.14, 0.08, deep, rs + i); if (deep > 2) street.terrace(w, shop.t, u0 + 0.3, u1 - 0.3, rs + i); if (r > 0.6) street.blade(w, u1 - 0.1, v1 - 0.1, v1 + 0.55, 0.25, 1.25, shop.n, rs, signs); }
+    if (r > 0.4) { const col = pick([0xb8463a, 0x2f6a52, 0xe8e2d4, 0x2d5476, 0xd8a03c], hash(rs + 5)); const y = v1 - hs - 0.2; m.quad([...w.pt(u0 + 0.2, y - 0.5, 1.25), ...w.pt(u1 - 0.2, y - 0.5, 1.25), ...w.pt(u1 - 0.2, y, 0.04), ...w.pt(u0 + 0.2, y, 0.04)], [w.nx * 0.38, 0.92, w.nz * 0.38], [0, 0, bw, 1.3], col, M.paint, 225, 0, 1); w.face(m, u0 + 0.2, u1 - 0.2, y - 0.72, y - 0.5, 1.25, col, M.paint, 225, 0, 3); } } void S;
 }
 
 // ── Shophouses ──
 function shophouseWall(c) {
-  const { b, m, w, lod, wall, trim, seed, S, nf, top, y1, gh, yOf, signs } = c; const st = STYLES[1];
+  const { b, m, w, lod, wall, trim, seed, S, nf, top, y1, gh, yOf, signs, street } = c; const st = STYLES[1];
   if (!w.front) { const nb = Math.max(1, Math.round(w.len / 2.6)); w.face(m, 0, w.len, 0, y1, 0, mixc(wall, 0xdcd8ce, 0.5), w.len > 3 && w.len < 12 ? M.facade : M.plaster, 0, seed, 0, w.len > 3 && w.len < 12 ? [0, 0, nb, nf] : undefined);
     if (!lod && w.len > 3.5) for (let f = 0; f < nf; f++) if (S(40 + f) > 0.3) ac(w, m, 0.4 + S(44 + f) * (w.len - 1.6), yOf(f) + 1.6, seed); return; }
   const units = Math.max(1, Math.round(w.len / 6.2)), uw = w.len / units; const deep = 2.2; const shut = pick(PAL.shutter, S(8)); const style = S(9) < 0.42 ? 1 : S(9) < 0.8 ? 0 : 2; // 0 sobre, 1 tardif orné, 2 Art déco
@@ -243,16 +244,16 @@ function shophouseWall(c) {
   m.quad([...w.pt(0, 0.17, 0), ...w.pt(w.len, 0.17, 0), ...w.pt(w.len, 0.17, -deep), ...w.pt(0, 0.17, -deep)], [0, 1, 0], [0, 0, w.len, deep], 0xffffff, M.peranakan, 0, seed); w.face(m, 0, w.len, 0, 0.17, 0, 0xb9b2a6, M.plaza);
   for (const e of [0, w.len]) { const o = e ? w.mu : w.u; const P = (v, d) => w.pt(e, v, d); const q = e ? [...P(0.17, -deep), ...P(0.17, -0.3), ...P(beam, -0.3), ...P(beam, -deep)] : [...P(0.17, -0.3), ...P(0.17, -deep), ...P(beam, -deep), ...P(beam, -0.3)]; void o; void q; }
   for (let u = 0; u < units; u++) {
-    const a = u * uw, z = a + uw, r = hash(b.id * 17 + u * 91), rs = Math.floor(r * 255); const cw = 0.42;
+    const a = u * uw, z = a + uw, r = hash(b.id * 17 + u * 91), rs = Math.floor(r * 255), shop = shopAt(b, u, b.id); const cw = 0.42;
     for (const x of u === units - 1 ? [a, z - cw] : [a]) { w.block(m, x, x + cw, 0, beam, -cw, 0.02, trim, M.plaster, 0, seed); w.block(m, x - 0.03, x + cw + 0.03, beam - 0.3, beam - 0.12, -cw, 0.06, trim, M.plaster, 0, seed); w.block(m, x - 0.03, x + cw + 0.03, 0.17, 0.6, -cw, 0.05, lum(wall, 0.72), M.plaster, 0, seed); }
     // fond : porte et devanture
     const v0 = 0.17, D = -deep; const dw = 1.15; const dr = [a + 0.45, a + 0.45 + dw], sh = [dr[1] + 0.35, z - 0.35]; const hh = Math.min(beam - 0.15, 2.95);
     w.face(m, a, dr[0], v0, beam, D, wall, M.plaster, 0, seed); w.face(m, dr[1], sh[0], v0, beam, D, wall, M.plaster, 0, seed); w.face(m, sh[1], z, v0, beam, D, wall, M.plaster, 0, seed); w.face(m, dr[0], dr[1], hh, beam, D, wall, M.plaster, 0, seed); w.face(m, sh[0], sh[1], hh, beam, D, wall, M.plaster, 0, seed);
     for (const g of [0, 0.5]) w.block(m, dr[0] + dw * g, dr[0] + dw * (g + 0.5) - 0.02, v0, hh, D - 0.08, D - 0.03, shut, M.louvre, 1, rs);
-    if (r < 0.16) w.face(m, sh[0], sh[1], v0, hh, D - 0.05, 0x9aa0a2, M.louvre, 2, rs); else { w.face(m, sh[0], sh[1], v0 + 0.45, hh, D - 0.12, 0xffffff, M.glass, 2, rs, 0, [0, 0, sh[1] - sh[0], hh - v0 - 0.45]); w.block(m, sh[0], sh[1], v0, v0 + 0.45, D - 0.15, D + 0.03, lum(shut, 0.9), M.wood, 0, rs); w.reveal(m, sh[0], sh[1], v0 + 0.45, hh, D - 0.12, D, lum(wall, 0.8), M.plaster); for (const t of [0, 0.5, 1]) { const x = sh[0] + (sh[1] - sh[0] - 0.08) * t; w.face(m, x, x + 0.08, v0 + 0.45, hh, D - 0.07, shut, M.paint, 140); } }
-    signs?.(w, a + 0.55, z - 0.55, beam + 0.06, gh - 0.14, 0.05, b.shops?.[u] ?? (r > 0.3 ? pick(SHOPN, hash(rs * 5 + u)) : ''), 0, rs);
+    if (r < 0.16) w.face(m, sh[0], sh[1], v0, hh, D - 0.05, 0x9aa0a2, M.louvre, 2, rs); else { w.face(m, sh[0], sh[1], v0 + 0.45, hh, D - 0.12, 0xffffff, M.glass, 2, rs, 16 + shop.t, [0, 0.45, sh[1] - sh[0], hh - v0]); w.block(m, sh[0], sh[1], v0, v0 + 0.45, D - 0.15, D + 0.03, lum(shut, 0.9), M.wood, 0, rs); w.reveal(m, sh[0], sh[1], v0 + 0.45, hh, D - 0.12, D, lum(wall, 0.8), M.plaster); for (const t of [0, 0.5, 1]) { const x = sh[0] + (sh[1] - sh[0] - 0.08) * t; w.face(m, x, x + 0.08, v0 + 0.45, hh, D - 0.07, shut, M.paint, 140); } }
+    signs?.(w, a + 0.55, z - 0.55, beam + 0.06, gh - 0.14, 0.05, r < 0.16 ? '' : shop.n, 0, rs); if (street && r >= 0.16) { street.front(w, shop.t, a + 0.55, z - 0.35, 0.17, D, 1.75, rs + u); street.terrace(w, shop.t, a + 0.4, z - 0.4, rs + u); if (r > 0.45) street.blade(w, a + 0.25, gh + 0.35, gh + 0.95, 0.2, 1.05, shop.n, rs, signs); }
     if (r > 0.35) { const p = w.pt((a + z) / 2, 0, -deep / 2); m.cyl(p[0], p[2], beam - 0.55, beam - 0.12, 0.17, 0.17, 10, r > 0.65 ? 0xc8322a : 0xe9e2cf, M.light, 1, rs, true); }
-    if (r > 0.5) { const p = w.pt(dr[1] + 0.15, 0, D + 0.28); m.cyl(p[0], p[2], 0.17, 0.6, 0.15, 0.2, 9, 0x3f6f86, M.gloss, 90); m.cyl(p[0], p[2], 0.6, 1.35, 0.32, 0.1, 7, 0x4f7a3a, M.grass, 0, rs); }
+    if (r > 0.5 && !FOODY(shop.t)) { const p = w.pt(dr[1] + 0.15, 0, D + 0.28); m.cyl(p[0], p[2], 0.17, 0.6, 0.15, 0.2, 9, 0x3f6f86, M.gloss, 90); m.cyl(p[0], p[2], 0.6, 1.35, 0.32, 0.1, 7, 0x4f7a3a, M.grass, 0, rs); }
     // étages : trois baies à volets persiennés, impostes, pilastres
     for (let f = 1; f < nf; f++) {
       const f0 = yOf(f), f1 = f + 1 >= nf ? top : yOf(f + 1), h = f1 - f0; const nW = style === 2 ? 2 : 3, bw = uw / nW; const deco = style === 2;
