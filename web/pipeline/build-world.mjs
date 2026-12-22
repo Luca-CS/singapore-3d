@@ -333,13 +333,13 @@ for (const b of await load('barriers')) forCells(bboxOf(b.p), (c) => c.barriers.
 for (const r of rails) { const el = r.t.bridge || num(r.t.layer) > 0; if (!el) continue; const o = { p: r.p, n: nameId(r.t.name) }; forCells(bboxOf(r.p), (c) => (c.rail ??= []).push(o)); }
 
 // ───────────── Ville lointaine ─────────────
-const tiles = new Map();
+const tiles = new Map(); const c565 = (c) => (c ? ((((c - 1) >> 19) & 31) << 11) | ((((c - 1) >> 10) & 63) << 5) | (((c - 1) >> 3) & 31) || 1 : 0);
 for (const b of live) {
   if (b.h < 4 && b.ar < 80) continue;
   const tx = Math.floor(b.c[0] / TILE), ty = Math.floor(b.c[1] / TILE); const k = `${tx}_${ty}`; let t = tiles.get(k); if (!t) tiles.set(k, (t = { x: tx, y: ty, m: [], v: [] }));
   let p = b.p; // simplification : on retire les sommets qui changent le contour de moins de 1,2 m
   for (let changed = true; changed && p.length > 4;) { changed = false; for (let i = 0; i < p.length && p.length > 4; i++) { const a = p[(i + p.length - 1) % p.length], c = p[(i + 1) % p.length]; const d = Math.abs((p[i][0] - a[0]) * (c[1] - a[1]) - (p[i][1] - a[1]) * (c[0] - a[0])) / (dist(a, c) || 1); if (d < 1.2) { p = p.filter((_, j) => j !== i); changed = true; } } }
-  t.m.push(b.k, Math.min(255, p.length), Math.min(255, b.lv), b.rs, cm(b.h) / 10 | 0, cm(b.mh) / 10 | 0, (b.col ? ((b.col - 1) >> 8) + 1 : 0) & 65535, (b.id % 60000));
+  t.m.push(b.k, Math.min(255, p.length), Math.min(255, b.lv), b.rs, cm(b.h) / 10 | 0, cm(b.mh) / 10 | 0, c565(b.col), b.id % 60000, c565(b.rc), nameId(b.t.name ?? b.parent?.t.name) & 65535);
   for (const [x, y] of p.slice(0, 255)) t.v.push(Math.round((x - (tx + 0.5) * TILE) * 10), Math.round((y - (ty + 0.5) * TILE) * 10));
 }
 const clampI = (a) => Int16Array.from(a, (v) => Math.max(-32768, Math.min(32767, v)));

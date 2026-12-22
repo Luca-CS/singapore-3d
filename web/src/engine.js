@@ -84,7 +84,7 @@ export function setTimeOfDay(E, h) {
   // Couverture nuageuse : 0 éclaircies, 1 ciel bouché ; la pluie assombrit encore
   const W = E.weather ?? { grey: 0, rain: 0 }, gr = W.grey, dim = 1 - 0.42 * W.rain; const greyOf = (c, k) => { const l = c.r * 0.25 + c.g * 0.6 + c.b * 0.15; c.lerp(new THREE.Color(l * 0.94, l, l * 1.04), k * gr).multiplyScalar(1 - (1 - dim) * gr); }; greyOf(U.zen.value, 0.8); greyOf(U.hor.value, 0.7); greyOf(U.lit.value, 0.8); greyOf(U.shade.value, 0.6); U.lit.value.multiplyScalar(1 - 0.38 * gr); U.glow.value.multiplyScalar(1 - 0.92 * gr); U.cover.value = 0.46 + 0.32 * gr; U.wet.value = W.rain; const sunK = Math.max(0, 1 - 1.02 * gr);
   U.night.value = night; const isDay = y > 0.0; const ls = isDay ? s : new THREE.Vector3(-0.45, 0.72, 0.4).normalize(); U.sun.value.copy(s); U.sunN.value.copy(ls);
-  E.sun.color.copy(isDay ? C(1, 0.955, 0.87).lerp(C(1, 0.52, 0.24), low) : C(0.55, 0.65, 1)); E.sun.intensity = isDay ? 5.6 * THREE.MathUtils.smoothstep(y, 0, 0.3) + 0.25 * low : 0.1; E.sun.intensity *= isDay ? sunK : 1; U.sunCol.value.copy(E.sun.color).multiplyScalar(E.sun.intensity);
+  E.sun.color.copy(isDay ? C(1, 0.955, 0.87).lerp(C(1, 0.52, 0.24), low) : C(0.55, 0.65, 1)); E.sun.intensity = isDay ? 5.6 * THREE.MathUtils.smoothstep(y, 0, 0.3) + 0.25 * low : 0.035; E.sun.intensity *= isDay ? sunK : 1; U.sunCol.value.copy(E.sun.color).multiplyScalar(E.sun.intensity);
   E.sun.position.copy(ls).multiplyScalar(500); E.sun.target.position.set(0, 0, 0); E.scene.environmentIntensity = 0.72 + 0.28 * night + 0.5 * gr; E.renderer.toneMappingExposure = 0.92 + night * 0.75; if (E.csm) E.csm.dirty = true; E.updateEnv(); E.night = night; E.hour = h;
 }
 

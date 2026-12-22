@@ -71,7 +71,7 @@ export class Flora {
     m.maskNode = leafy.not().or(smp.a.greaterThan(0.45)).and(fout.greaterThan(ign)).and(near < 0 ? float(1).greaterThan(0) : fin.greaterThan(float(1).sub(ign)));
     const hue = Q.z, br = Q.w; const lc = smp.rgb.mul(mix(vec3(0.86, 0.98, 0.72), vec3(1.2, 1.06, 0.8), hue)).mul(br).mul(mix(0.38, 1.1, L.x)).mul(L.z.mul(0.44).add(0.78)); const bc = bark.rgb.mul(0.75); m.colorNode = leafy.select(lc, bc); m.roughnessNode = leafy.select(float(0.78), float(0.95)); m.metalness = 0; m.aoNode = mix(0.35, 1, L.x);
     const N = normalize(nw); const wrap = normalize(N.add(U.sunN.mul(leafy.select(float(0.35), float(0))))); m.normalNode = normalize(cameraViewMatrix.mul(vec4(wrap, 0)).xyz); const vd = normalize(positionWorld.sub(cameraPosition)); const back = max(vd.dot(U.sunN), 0).pow(3).mul(0.22).mul(L.x);
-    m.emissiveNode = leafy.select(lc.mul(U.sunCol).mul(back).mul(vec3(1.1, 1.15, 0.5)), vec3(0)).add(leafy.select(lc, bc).mul(lampAt(N))); void vec2; void sign; return m;
+    m.emissiveNode = leafy.select(lc.mul(U.sunCol).mul(back).mul(vec3(1.1, 1.15, 0.5)), vec3(0)).add(leafy.select(mix(vec3(lc.dot(vec3(0.3, 0.6, 0.1))), lc, 0.62).mul(0.55), bc).mul(lampAt(N))); void vec2; void sign; return m;
   }
 
   update(pos) {

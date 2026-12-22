@@ -83,7 +83,7 @@ fn worldSurface(tA: texture_2d_array<f32>, sA: sampler, tN: texture_2d_array<f32
   } else if (id == ${M.glass}) {
     let r = h11(seed * 1.93 + 0.7); let d = vec3<f32>(-Vt.x, -Vt.y, Vt.z); let shop = select(0.0, 1.0, sty == 2); var c = room(uv + vec2<f32>(r * 3.0, 0.0), d, seed, vec3<f32>(3.6 + r, 2.9, 3.5 + shop * 2.5), shop) * 0.2; metal = 0.3; rough = 0.05;
     let lit = select(select(0.0, 1.0, h11(seed * 5.7) < 0.45), 1.0, sty == 2 && r < 0.86); if (sty == 0 && r < 0.45) { let open = 0.25 + 0.5 * h11(seed * 3.1); if (fract(uv.x * 0.9) < open || r < 0.2) { c = mix(vec3<f32>(0.5, 0.46, 0.38), vec3<f32>(0.22, 0.27, 0.32), h11(seed * 2.2)) * (0.42 + 0.14 * sin(uv.x * 70.0)); metal = 0.0; rough = 0.35; } }
-    alb = c; let warm = mix(vec3<f32>(1.0, 0.68, 0.38), vec3<f32>(0.88, 0.94, 1.0), step(0.6, h11(seed * 8.1))); em = c * warm * lit * (night * 9.0 + shop * 2.6); let jit = (vec2<f32>(h11(seed * 7.0), h11(seed * 11.0)) - 0.5) * 0.02; nor = normalize(N + T * jit.x + B * jit.y);
+    alb = c; let warm = mix(vec3<f32>(1.0, 0.68, 0.38), vec3<f32>(0.88, 0.94, 1.0), step(0.6, h11(seed * 8.1))); em = c * warm * lit * (night * 3.6 + shop * 2.6); let jit = (vec2<f32>(h11(seed * 7.0), h11(seed * 11.0)) - 0.5) * 0.02; nor = normalize(N + T * jit.x + B * jit.y);
   } else if (id == ${M.shopfront}) {
     if (sty == 1) { let u = fract(uv.x / 6.2) * 6.2; let col = max(band(u, 0.0, 0.42, fw.x), band(u, 5.9, 6.2, fw.x)); let beam = smoothstep(3.3, 3.4, uv.y); let c = room(vec2<f32>(uv.x, uv.y), vec3<f32>(-Vt.x, -Vt.y, Vt.z), floor(uv.x / 6.2) + seed, vec3<f32>(6.2, 3.6, 2.3), 1.0); alb = mix(c * 0.42 + base * 0.06, base * 0.9, max(col, beam)); em = c * vec3<f32>(1.0, 0.75, 0.45) * night * 1.1 * (1.0 - max(col, beam)); rough = 0.8; }
     else if (sty == 4) { let u = fract(uv.x / 6.6) * 6.6; let col = band(u, 0.0, 0.5, fw.x); alb = mix(base * 0.2, base * 0.85, col); em = vec3<f32>(0.8, 0.95, 1.0) * 0.16 * night * (1.0 - col); rough = 0.9; }
@@ -116,6 +116,7 @@ fn lampLight(g: texture_2d<f32>, wp: vec3<f32>, n: vec3<f32>, org: vec2<f32>, ni
   let p = (wp.xz - org) / 16.0; let b = vec2<i32>(floor(p - 0.5)); var e = vec3<f32>(0.0);
   for (var i = 0; i < 4; i++) { let c = b + vec2<i32>(i & 1, i >> 1); if (c.x < 0 || c.y < 0 || c.x > 127 || c.y > 127) { continue; }
     for (var j = 0; j < 2; j++) { let l = textureLoad(g, vec2<i32>(c.x * 2 + j, c.y), 0); if (l.w < 0.5) { continue; } let d = l.xyz - wp; let d2 = dot(d, d); if (d2 > 700.0) { continue; } let L = d / sqrt(d2 + 0.01); let down = smoothstep(0.15, 0.75, L.y); let att = pow(clamp(1.0 - d2 / 700.0, 0.0, 1.0), 2.0) / (d2 + 6.0); let c3 = select(vec3<f32>(1.0, 0.87, 0.7) * 95.0, vec3<f32>(1.0, 0.7, 0.4) * 46.0, l.w < 1.5); e += c3 * att * down * max(dot(n, L) * 0.85 + 0.15, 0.0); } }
+  let rad = dot(e, vec3<f32>(0.33)); e = e / (1.0 + rad * 0.16); e += vec3<f32>(1.0, 0.76, 0.54) * 0.085 * (0.62 + 0.38 * n.y) * exp(-max(wp.y, 0.0) / 70.0); // lueur de la ville
   return e * night;
 }`);
 

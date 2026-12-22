@@ -21,12 +21,14 @@ const ROOFC = { tile: [0xffffff, 0xf2dccb, 0xd9c2b4, 0xe8b9a2], flat: [0xcfcac2,
 const lum = (c, k) => { const f = (s) => Math.max(0, Math.min(255, Math.round(((c >> s) & 255) * k))); return (f(16) << 16) | (f(8) << 8) | f(0); };
 const mixc = (a, b, t) => { const f = (s) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t); return (f(16) << 16) | (f(8) << 8) | f(0); };
 
+/** couleurs saisies trop vives (rouge pur, bleu pur) ramenées à une peinture plausible */
+export const tame = (c) => { const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), s = mx ? (mx - mn) / mx : 0; if (s < 0.5) return c; const l = r * 0.3 + g * 0.59 + b * 0.11, k = 0.5 / s + 0.12, v = mx > 200 ? 0.84 : 1; const f = (x) => Math.max(0, Math.min(255, Math.round((l + (x - l) * k) * v))); return (f(r) << 16) | (f(g) << 8) | f(b); };
 export function parse(rec, names) {
   let [id, k, h, mh, lv, rs, rh, col, rc, nm, fr, pts, nb, holes] = rec; const p = [];
   for (let i = 0; i < pts.length; i += 2) p.push([pts[i] / 100, -pts[i + 1] / 100]);
   const hs = (holes ?? []).map((r) => { const q = []; for (let i = 0; i < r.length; i += 2) q.push([r[i] / 100, -r[i + 1] / 100]); return q; });
   if (lv > 1 && h - mh < lv * 210 && h < 1000) h = mh + lv * 330; // hauteur saisie incohérente avec le nombre d'étages
-  return { id, k, h: h / 100, mh: mh / 100, lv, rs, rh: rh / 100, col: col ? col - 1 : null, rc: rc ? rc - 1 : null, name: names?.[nm] ?? '', nm, fr, p, nb: nb || null, holes: hs };
+  return { id, k, h: h / 100, mh: mh / 100, lv, rs, rh: rh / 100, col: col ? tame(col - 1) : null, rc: rc ? tame(rc - 1) : null, name: names?.[nm] ?? '', nm, fr, p, nb: nb || null, holes: hs };
 }
 
 // ── Toits ──
@@ -65,10 +67,12 @@ const inPoly = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i
  * Construit un bâtiment dans m. lod 0 = détaillé, 1 = simple. signs(w, u0, u1, v0, v1, d, texte, teinte) reçoit les enseignes.
  */
 export function building(m, b, lod, signs) {
-  const S = (n) => hash(b.id * 7 + n), seed = Math.floor(S(1) * 255); const k = b.k; let st = STYLES[k] ?? STYLES[0], si = k;
+  const tall = b.h > 40, sid = tall && b.nm ? (b.nm & 65535) * 131 : b.id % 60000; const S = (n) => hash(sid * 7 + n), seed = Math.floor(S(1) * 255); let k = b.k;
+  if (tall && (k <= KIND.shophouse || k === KIND.house || k === KIND.colonial || k === KIND.temple || (b.nm && (k === KIND.glass || k === KIND.office)))) k = S(9) > 0.42 ? KIND.glass : KIND.office; // un immeuble en plusieurs volumes garde un seul style
+  let st = STYLES[k] ?? STYLES[0], si = k;
   const top = b.h, base = b.mh > 1 ? b.mh : 0; const H = top - base; if (H < 0.8) return;
   const n = b.p.length; const walls = [];
-  for (let i = 0; i < n; i++) { const a = b.p[i], c = b.p[(i + 1) % n]; const w = new Wall(a[0], a[1], c[0], c[1]); w.front = i < 30 && !!(b.fr & (1 << i)); w.nb = b.nb ? b.nb[i] / 10 : 0; w.i = i; walls.push(w); }
+  for (let i = 0; i < n; i++) { const a = b.p[i], c = b.p[(i + 1) % n]; const w = new Wall(a[0], a[1], c[0], c[1]); w.front = i < 30 && !!(b.fr & (1 << i)); w.nb = b.nb ? b.nb[i] / 10 : 0; if (w.nb && w.nb < top - 9 && k !== KIND.shophouse && k !== KIND.house) w.nb = 0; w.i = i; walls.push(w); }
   let area = 0; for (let i = 0, j = n - 1; i < n; j = i++) area += b.p[j][0] * b.p[i][1] - b.p[i][0] * b.p[j][1]; area = Math.abs(area / 2);
   const front = walls.reduce((q, w) => (w.front && (!q || w.len > q.len) ? w : q), null);
 
@@ -89,8 +93,8 @@ export function building(m, b, lod, signs) {
   const flat = b.rs === 0 || b.rs === 6 || b.rs === 5 || area > 2600; let rf = null; const rise = b.rh || Math.min(6, Math.sqrt(area) * (k === KIND.shophouse ? 0.2 : 0.17) + 0.6);
   const rcol = b.rc ?? null;
   if (!flat) {
-    const ax = k === KIND.shophouse && front ? [front.ux, front.uz] : longest(b.p); const hip = (b.rs === 2 || b.rs === 3) && k !== KIND.shophouse; const tile = k !== KIND.industrial;
-    rf = pitched(m, b.p, top - (b.rh ? b.rh : 0), ax, rise, hip, rcol ? mixc(rcol, 0xffffff, 0.45) : tile ? pick(ROOFC.tile, S(6)) : 0xffffff, tile ? M.rooftile : M.metal, 0, seed, hip ? 0.55 : k === KIND.shophouse ? 0 : 0.35);
+    const ax = k === KIND.shophouse && front ? [front.ux, front.uz] : longest(b.p); const hip = (b.rs === 2 || b.rs === 3) && k !== KIND.shophouse; const tile = k !== KIND.industrial && !tall;
+    rf = pitched(m, b.p, top - (b.rh ? b.rh : 0), ax, rise, hip, rcol ? (tall ? rcol : mixc(rcol, 0xffffff, 0.45)) : tile ? pick(ROOFC.tile, S(6)) : tall ? lum(wall, 0.9) : 0xffffff, tile ? M.rooftile : M.metal, 0, seed, hip ? 0.55 : k === KIND.shophouse ? 0 : 0.35);
     if (hip && lod === 0) flatCap(m, offsetPoly(b.p, 0.55), null, top - 0.02, 0xe9e4d8, M.paint, 220, seed, -1);
     if (k === KIND.shophouse && lod === 0) { const [a0, a1, bm, ry, ux, uz, vx, vz] = rf.ridge; const am = (a0 + a1) / 2; m.box(ux * am + vx * bm, uz * am + vz * bm, ry - 0.06, ry + 0.12, (a1 - a0) / 2, 0.14, Math.atan2(-uz, ux), 0xb98a6c, M.concrete, 0, seed); }
   } else { flatCap(m, b.p, b.holes, top - par, rcol ?? pick(ROOFC.flat, S(6)), M.flatroof, 0, seed); if (b.rs === 6) dome(m, b, top, rcol); }

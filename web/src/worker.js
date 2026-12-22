@@ -1,7 +1,7 @@
 // Fil de calcul : télécharge une cellule, fabrique sol, bâtiments simples et mobilier ; puis, sur demande, un quart de cellule détaillé.
 import { decodePack } from './pack.js';
 import { Mesh, buffersOf } from './mesh.js';
-import { building, parse, inPoly } from './buildings.js';
+import { tame, building, parse, inPoly } from './buildings.js';
 import { ground, structures, props } from './ground.js';
 import { hash, KIND, PROP } from './shared.js';
 import { M } from './mats.js';
@@ -51,8 +51,9 @@ function detailOf(c, q) {
 let far = null;
 async function farTile(i, min) {
   far ??= fetch(`${base}world/far.bin`).then((r) => r.arrayBuffer()).then(decodePack); const f = await far; const [tx, ty] = f.meta.tiles[i], me = f[`m${i}`], vt = f[`v${i}`]; const m = new Mesh(16384); let o = 0; const cells = [];
-  for (let k = 0; k < me.length; k += 8) {
-    const n = me[k + 1], pts = []; let sx = 0, sy = 0; for (let j = 0; j < n; j++) { const x = vt[o + j * 2] / 10, y = vt[o + j * 2 + 1] / 10; pts.push([x, -y]); sx += x; sy += y; } o += n * 2; if (me[k + 4] / 10 < min) continue; const b = { id: me[k + 7], k: me[k], lv: me[k + 2], rs: me[k + 3] === 6 ? 0 : me[k + 3], h: me[k + 4] / 10, mh: me[k + 5] / 10, rh: 0, col: null, rc: null, name: '', fr: 1, p: pts, nb: null, holes: [] };
+  const rgb = (v) => (v ? tame((((v >> 11) * 255 / 31) << 16) | ((((v >> 5) & 63) * 255 / 63) << 8) | (((v & 31) * 255) / 31)) : null);
+  for (let k = 0; k < me.length; k += 10) {
+    const n = me[k + 1], pts = []; let sx = 0, sy = 0; for (let j = 0; j < n; j++) { const x = vt[o + j * 2] / 10, y = vt[o + j * 2 + 1] / 10; pts.push([x, -y]); sx += x; sy += y; } o += n * 2; if (me[k + 4] / 10 < min) continue; const b = { id: me[k + 7], k: me[k], lv: me[k + 2], rs: me[k + 3] === 6 ? 0 : me[k + 3], h: me[k + 4] / 10, mh: me[k + 5] / 10, rh: 0, col: rgb(me[k + 6]), rc: rgb(me[k + 8]), name: '', nm: me[k + 9], fr: 1, p: pts, nb: null, holes: [] };
     const s = m.n; building(m, b, 1, null); const cell = Math.max(0, Math.min(3, Math.floor((sx / n + 512) / 256))) + 4 * Math.max(0, Math.min(3, Math.floor((sy / n + 512) / 256))); cells.push(s, m.n, cell);
   }
   const g = m.finish(); if (!g) return [{ tx, ty, mesh: null }, []]; for (let k = 0; k < cells.length; k += 3) for (let v = cells[k]; v < cells[k + 1]; v++) g.col[v * 4 + 3] = cells[k + 2];
