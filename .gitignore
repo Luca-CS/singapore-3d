@@ -30,3 +30,6 @@ Builds/
 # Python et fichiers générés par le packaging Unreal
 __pycache__/
 unreal/**/Build/
+
+# journal des mesures du jeu à distance
+flux.log
