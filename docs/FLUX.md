@@ -9,10 +9,11 @@ Avant, le téléphone téléchargeait la ville et la dessinait lui-même, en qua
 2. Sur le téléphone, Tailscale connecté : ouvrir dans Safari l'adresse affichée par la fenêtre (`http://nom-du-pc:5443/`).
 3. Pour le plein écran : Partager > Sur l'écran d'accueil, puis lancer l'icône.
 
-Fermer la fenêtre du PC arrête tout. Quand aucun téléphone n'est relié, le PC ne dessine rien.
+Fermer la fenêtre du PC arrête tout. Le jeu se charge quand le téléphone ouvre la page (environ 5 s), et libère la carte graphique après 10 minutes sans personne : la fenêtre peut rester ouverte.
+Après un redémarrage du PC, relancer `Telephone.cmd` : il attend Tailscale jusqu'à une minute, et relance tout seul le jeu si celui-ci s'arrête. Il ne démarre pas avec Windows.
 Réglages > « Images par seconde » affiche le débit, l'aller-retour, les pertes et la route. Réglages > « Débit maximal » limite la consommation : 12 Mb/s font 5,4 Go par heure, 5 Mb/s en font 2,3.
 
-**Mémoire de la carte graphique** : le jeu a besoin d'environ 2 Go libres. Un modèle LLM chargé en prend 7 sur 8 et fait tomber le jeu à 8 à 13 images/s, avec ou sans flux. La fenêtre et le téléphone le signalent.
+**Mémoire de la carte graphique** : le jeu a besoin d'environ 2 Go libres. Un modèle LLM chargé en prend 7 sur 8 et fait tomber le jeu à 8 à 13 images/s en qualité haute, avec ou sans flux. La fenêtre et le téléphone le signalent.
 
 ## Ce qui existe, et pourquoi ce choix
 
@@ -46,7 +47,7 @@ Points vérifiés :
 - `web/src/flux.js` (PC) filme le canvas du jeu et applique les gestes. `web/src/tel.js` (téléphone) réutilise le plan, les menus et les manches du jeu.
 - **L'interface n'est pas filmée** : elle reste nette à tout débit, et les manches réagissent sans attendre le réseau.
 - **Les gestes** partent à chaque image par un canal sans renvoi. Chaque message contient l'état complet des pouces et le cumul du regard : le suivant rattrape un message perdu. Les ordres (boutons, menus) sont numérotés et répétés jusqu'à l'accusé de réception.
-- **Le débit** est celui que WebRTC estime. Si l'encodeur n'arrive plus à tenir la finesse (QP au-dessus de 37), l'image envoyée rétrécit par paliers, puis regrandit.
+- **Le débit** est celui que WebRTC estime. Si l'encodeur n'arrive plus à tenir la finesse (QP au-dessus de 37), l'image envoyée rétrécit par paliers, puis regrandit. Les paliers sont des huitièmes, pour garder des côtés pairs : sur un côté impair, l'encodeur HEVC de la carte renonce et Chrome passe en H.264 jusqu'à la fin de l'appel. L'adaptation de taille propre à Chrome est coupée pour la même raison.
 - **Son et image** sont deux flux séparés : l'image n'attend pas le son.
 - Seule différence de rendu : le grain de film est coupé pendant le flux, car il change à chaque image et coûterait du débit. Le jeu sur PC n'est pas touché.
 - Une mesure par seconde est écrite dans `Builds/Web/flux.log`, sur le PC seulement.
@@ -72,12 +73,33 @@ Le banc `web/tools/flux.mjs` fait passer la vidéo par un relais UDP qui impose 
 | Essai | Résultat |
 |---|---|
 | Gestes à deux pouces, boutons, réglages, plan, photo, rotation, son ; 50 ms et 1 % de pertes | tout passe, debout et couché |
-| Effet d'un bouton, 60 ms et 3 % de pertes, 80 appuis | aucun perdu ; médiane 33 ms, pire 110 ms (319 ms avant la répétition des ordres) |
+| Effet d'un bouton, 60 ms et 3 % de pertes, 80 appuis | aucun perdu ; « Vue » : médiane 33 ms, pire 110 ms (319 ms avant la répétition des ordres) ; « Monter » : médiane 73 à 80 ms, pire 182 ms |
 | Coupure de 2,5 s | repart seul |
 | Coupure de 14 s | nouvel appel, la balade reprend |
+| Vrai port 5443, par l'adresse Tailscale du PC | page, appel, départ et pouce passent |
+| Lanceur tué net, puis relancé avec le même profil | repart en 2 à 4 s, aucun processus oublié |
 
-**Pas encore mesuré** : fluidité, latence du geste à l'image et comportement à débit limité en qualité haute. Pendant ces essais, un modèle LLM occupait 7 Go de la carte et le jeu seul tournait à 10 images/s : les chiffres ne vaudraient rien.
+En roulant et en tournant (pilote automatique), 50 ms d'aller-retour, 10 ms de gigue, qualité basse, pendant qu'un modèle LLM occupait la carte. Fenêtres de 9 s. Le jeu lui-même ne dépassait pas 13 à 24 images/s : **les images par seconde sont donc celles du jeu sur une carte pleine, pas la limite du flux**.
+
+| Liaison | Débit utilisé | Images/s | Aller-retour | Pire écart entre deux images | Image envoyée | QP |
+|---|---|---|---|---|---|---|
+| 20 Mb/s | 3,7 Mb/s | 15 | 58 ms | 297 ms | 816×1760 HEVC | 25 |
+| 8 Mb/s | 4,5 Mb/s | 15 | 65 ms | 240 ms | 816×1760 HEVC | 25 |
+| 4 Mb/s | 3,0 Mb/s | 14 | 82 ms | 235 ms | 816×1760 HEVC | 27 |
+| 2 Mb/s | 1,2 Mb/s | 13 | 60 ms | 193 ms | 816×1760 HEVC | 35 |
+| 15 Mb/s, 1 % de pertes | 4,0 Mb/s | 24 | 62 ms | 156 ms | 816×1760 HEVC | 28 |
+| 15 Mb/s, 3 % de pertes | 4,4 Mb/s | 23 | 68 ms | 270 ms | 816×1760 HEVC | 27 |
+| 15 Mb/s, 8 % de pertes | 1,9 Mb/s | 22 | 61 ms | 280 ms | 816×1760 HEVC | 27 |
+| 15 Mb/s, 15 % de pertes | 0,4 Mb/s | 14 | 59 ms | 462 ms | 510×1100 HEVC | 39 |
+
+- **Débit** : jouable à 2 Mb/s, avec une image plus douce. À 60 images/s le même débit serait partagé entre plus d'images : à remesurer.
+- **Pertes** : jusqu'à 8 %, l'image reste nette, avec 3 brefs arrêts en 9 s. À 15 %, elle devient floue et saccadée.
+- **Chute de 20 à 3 Mb/s** : environ 4 s de gêne, pire arrêt 0,7 s, puis le jeu se recale. L'image regagne sa taille en une dizaine de secondes.
+
+**Pas encore mesuré** : fluidité, latence du geste à l'image et débits limités en qualité haute, carte libre. Avec un modèle LLM en mémoire, le jeu seul tourne à 10 images/s en qualité haute : les chiffres ne vaudraient rien.
 **Pas encore essayé** : un vrai iPhone.
+
+**Le jeu sur PC** n'est pas modifié hors du mode flux. `features.mjs` donne les mêmes résultats sur la version figée et sur celle-ci, y compris les mêmes seuils de fluidité manqués, dus à la carte pleine. À refaire carte libre.
 
 ## Sources
 

@@ -1,7 +1,7 @@
 // Jeu à distance, côté PC : l'image du jeu part en vidéo par WebRTC (UDP, NVENC), les gestes du téléphone reviennent.
 // L'interface n'est pas filmée : le téléphone la dessine lui-même (tel.js), nette, sans délai et sans consommer de débit.
 const PIXELS = 1.44e6; // image du PC : autant de pixels qu'en 1600×900, au format de l'écran du téléphone
-const STEPS = [1, 1.2, 1.5, 1.9, 2.5]; // divisions de l'image envoyée quand le débit manque
+const STEPS = [8, 7, 6, 5, 4, 3].map((n) => 8 / n); // divisions de l'image envoyée quand le débit manque. En huitièmes, les côtés restent pairs : sur un côté impair, l'encodeur HEVC renonce et Chrome passe en H.264
 const now = () => performance.now();
 
 export class Flux {
@@ -12,7 +12,8 @@ export class Flux {
     ui.progress = (p, ready) => this.say((this.prog = { c: 'progres', p, ready })); ui.minimap = (p) => this.plan(p);
   }
   attach(E, player, sound) {
-    Object.assign(this, { E, player, sound }); this.track = document.getElementById('view').captureStream(60).getVideoTracks()[0]; this.track.contentHint = 'motion';
+    Object.assign(this, { E, player, sound }); this.track = document.getElementById('view').captureStream(60).getVideoTracks()[0]; this.track.contentHint = 'motion'; this.tv?.sender.replaceTrack(this.track).then(() => this.limit()); /* le téléphone a pu appeler pendant le chargement */
+    E.renderer.backend.device.lost.then((i) => { window.fluxJournal?.(JSON.stringify({ carte: i.reason, detail: i.message })); setTimeout(() => location.reload(), 1500); }); /* carte graphique réinitialisée : le jeu se recharge et le téléphone rappelle */
     E.grain.value = 0; /* le grain de film change à chaque image : il coûterait du débit sans survivre à la compression */
     sound.sink = (c) => { const d = c.createMediaStreamDestination(); this.voice = d.stream.getAudioTracks()[0]; this.ta?.sender.replaceTrack(this.voice); return d; }; if (this.size) this.frame(this.size);
   }
@@ -30,12 +31,15 @@ export class Flux {
   hang() { clearInterval(this.tick); clearTimeout(this.bye); this.on = false; this.orders = this.state = null; const pc = this.pc; this.pc = null; if (pc) setTimeout(() => pc.close(), 300); /* le temps de dire au revoir */ this.release(); if (this.app.state === 'ride' || this.app.state === 'photo') this.app.pauseNow(); }
   /** taille de l'image : le format exact du téléphone, sans dépasser ses propres pixels */
   frame(s) { this.size = s; if (!this.E) return; const a = s.w / s.h, px = Math.min(PIXELS, s.w * s.h * s.dpr * s.dpr), h = Math.sqrt(px / a), r = (v) => Math.max(160, Math.round(v / 16) * 16), f = [r(h * a), r(h)]; if (this.E.fixed?.join() === f.join()) return; this.E.fixed = f; this.E.resize(); }
-  async limit() { const t = this.tv?.sender; if (!t) return; const p = t.getParameters(); if (!p.encodings?.length) return; Object.assign(p.encodings[0], { maxBitrate: this.debit * 1e6, maxFramerate: 60, scaleResolutionDownBy: STEPS[this.step], priority: 'high', networkPriority: 'high' }); p.degradationPreference = 'maintain-framerate'; await t.setParameters(p).catch((e) => console.warn('réglage refusé', e.message)); }
+  async limit() { const t = this.tv?.sender; if (!t) return; const p = t.getParameters(); if (!p.encodings?.length) return; Object.assign(p.encodings[0], { maxBitrate: this.debit * 1e6, maxFramerate: 60, scaleResolutionDownBy: STEPS[this.step], priority: 'high', networkPriority: 'high' }); 
+    // Chrome réduirait aussi l'image de son côté, à des tailles impaires : une seule adaptation, la nôtre
+    for (const d of ['maintain-framerate-and-resolution', 'maintain-framerate']) { try { p.degradationPreference = d; await t.setParameters(p); return; } catch (e) { console.warn('réglage refusé', d, e.message); } }
+  }
   /** WebRTC ajuste le débit à la liaison ; ici on ajuste la taille de l'image, d'après la finesse que l'encodeur arrive à tenir (QP) */
   async adapt() {
     const pc = this.pc; if (!pc || !this.on) return; const o = {}; for (const r of (await pc.getStats()).values()) { if (r.type === 'outbound-rtp' && r.kind === 'video') Object.assign(o, { n: r.framesEncoded, qp: r.qpSum, te: r.totalEncodeTime, bytes: r.bytesSent, pk: r.packetsSent, nack: r.nackCount, pli: r.pliCount, key: r.keyFramesEncoded, w: r.frameWidth, h: r.frameHeight, enc: r.encoderImplementation, hw: r.powerEfficientEncoder }); if (r.type === 'candidate-pair' && r.nominated) Object.assign(o, { rtt: r.currentRoundTripTime, dispo: r.availableOutgoingBitrate }); if (r.type === 'remote-inbound-rtp' && r.kind === 'video') o.lost = r.packetsLost; }
-    const p = this.prev; this.prev = o; if (!p || o.n - p.n < 8) return; const n = o.n - p.n; o.q = (o.qp - p.qp) / n; o.ms = ((o.te - p.te) / n) * 1000; this.last = o; 
-    this.bad = o.q > 37 ? this.bad + 1 : 0; this.good = o.q < 28 ? this.good + 1 : 0; const was = this.step; if (this.bad >= 2 && this.step < STEPS.length - 1) { this.step++; this.wait = 12; } else if (this.good >= (this.wait ?? 6) && this.step > 0) { this.step--; this.wait = Math.min(60, (this.wait ?? 6) * 1.5); } if (this.step !== was) { this.bad = this.good = 0; await this.limit(); }
+    const p = this.prev; if (!p) this.prev = o; if (!p || o.n - p.n < 8) return; /* on cumule jusqu'à 8 images, même quand le jeu tourne lentement */ this.prev = o; const n = o.n - p.n; o.q = (o.qp - p.qp) / n; o.ms = ((o.te - p.te) / n) * 1000; this.last = o; 
+    const low = o.q > 44 ? 2 : o.q > 37 ? 1 : 0; this.bad = low ? this.bad + low : 0; this.good = o.q < 28 ? this.good + 1 : 0; const was = this.step; if (this.bad >= 2 && this.step < STEPS.length - 1) { this.step = Math.min(STEPS.length - 1, this.step + low); this.wait = 12; } else if (this.good >= (this.wait ?? 6) && this.step > 0) { this.step--; this.wait = Math.min(60, (this.wait ?? 6) * 1.5); } if (this.step !== was) { this.bad = this.good = 0; await this.limit(); }
   }
 
   /** route prise par Tailscale, relevée par flux.mjs : directe, ou par un relais plus lent */

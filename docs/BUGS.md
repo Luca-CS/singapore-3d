@@ -392,6 +392,21 @@ Les tuiles qui quittent la sélection perdent toutes leur collision dans la mêm
 - **Correction** : chaque ordre est numéroté et répété jusqu'à l'accusé de réception (`tel.js`, `flux.js`). Pire cas : 110 ms.
 - **Contrôle ajouté** : `flux.mjs boutons`.
 
+### Jeu à distance : écran noir si le téléphone appelle pendant le chargement
+- **Vu** : le son et les boutons marchent, aucune image n'arrive.
+- **Cause** : le jeu raccordait le son à l'appel en cours, pas l'image.
+- **Correction** : `Flux.attach` raccorde les deux. Ce cas est devenu le cas normal, le jeu se chargeant à l'ouverture de la page.
+
+### Jeu à distance : le HEVC abandonné en cours de partie
+- **Vu** : à 2 Mb/s, la vidéo passait en H.264 jusqu'à la fin de l'appel.
+- **Cause** : l'image réduite avait un côté impair (1467, 1173), que l'encodeur HEVC de la carte refuse. Chrome réduisait aussi l'image de son côté.
+- **Correction** : réductions en huitièmes, et une seule adaptation de taille, celle du jeu.
+- **Contrôle** : `flux.mjs debits,pertes` affiche la taille et le format à chaque palier.
+
+### Jeu à distance : l'image ne rétrécissait jamais sous 16 images/s
+- **Cause** : l'adaptation attendait 8 images par demi-seconde et repartait de zéro à chaque fois.
+- **Correction** : elle cumule les images jusqu'à en avoir 8.
+
 ### Gel au premier décollage (non corrigé)
 - **Vu** : 2,6 s d'arrêt la première fois qu'on appuie sur « Voler » avec un profil de navigateur neuf, 0,1 s ensuite.
 - **Cause probable** : 31 programmes de dessin sont créés à ce moment. Le phare est attaché au vélo, que le vol masque : la liste des lumières change, donc les matières sont recompilées.
