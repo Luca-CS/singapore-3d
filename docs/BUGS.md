@@ -398,9 +398,9 @@ Les tuiles qui quittent la sélection perdent toutes leur collision dans la mêm
 - **Correction** : `Flux.attach` raccorde les deux. Ce cas est devenu le cas normal, le jeu se chargeant à l'ouverture de la page.
 
 ### Jeu à distance : le HEVC abandonné en cours de partie
-- **Vu** : à 2 Mb/s, la vidéo passait en H.264 jusqu'à la fin de l'appel.
-- **Cause** : l'image réduite avait un côté impair (1467, 1173), que l'encodeur HEVC de la carte refuse. Chrome réduisait aussi l'image de son côté.
-- **Correction** : réductions en huitièmes, et une seule adaptation de taille, celle du jeu.
+- **Vu** : à 2 Mb/s, ou dès le premier appel après un lancement, la vidéo passait en H.264 jusqu'à la fin de l'appel.
+- **Cause** : l'image réduite avait un côté impair (1467, 1173), que l'encodeur HEVC de la carte refuse. Chrome réduisait aussi l'image de son côté. Au premier appel, la première image filmée avait encore la taille de la fenêtre, 1264×625.
+- **Correction** : réductions en huitièmes, une seule adaptation de taille, celle du jeu, et l'image est mise à sa taille avant d'être filmée.
 - **Contrôle** : `flux.mjs debits,pertes` affiche la taille et le format à chaque palier.
 
 ### Jeu à distance : l'image ne rétrécissait jamais sous 16 images/s

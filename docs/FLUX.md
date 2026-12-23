@@ -13,7 +13,7 @@ Fermer la fenêtre du PC arrête tout. Le jeu se charge quand le téléphone ouv
 Après un redémarrage du PC, relancer `Telephone.cmd` : il attend Tailscale jusqu'à une minute, et relance tout seul le jeu si celui-ci s'arrête. Il ne démarre pas avec Windows.
 Réglages > « Images par seconde » affiche le débit, l'aller-retour, les pertes et la route. Réglages > « Débit maximal » limite la consommation : 12 Mb/s font 5,4 Go par heure, 5 Mb/s en font 2,3.
 
-**Mémoire de la carte graphique** : le jeu a besoin d'environ 2 Go libres. Un modèle LLM chargé en prend 7 sur 8 et fait tomber le jeu à 8 à 13 images/s en qualité haute, avec ou sans flux. La fenêtre et le téléphone le signalent.
+**Mémoire de la carte graphique** : le jeu a besoin d'environ 2 Go libres. Un modèle LLM chargé en prend 7 sur 8 et fait tomber le jeu à 8 à 19 images/s en qualité haute, avec ou sans flux. La fenêtre et le téléphone le signalent.
 
 ## Ce qui existe, et pourquoi ce choix
 
@@ -76,7 +76,7 @@ Le banc `web/tools/flux.mjs` fait passer la vidéo par un relais UDP qui impose 
 | Effet d'un bouton, 60 ms et 3 % de pertes, 80 appuis | aucun perdu ; « Vue » : médiane 33 ms, pire 110 ms (319 ms avant la répétition des ordres) ; « Monter » : médiane 73 à 80 ms, pire 182 ms |
 | Coupure de 2,5 s | repart seul |
 | Coupure de 14 s | nouvel appel, la balade reprend |
-| Vrai port 5443, par l'adresse Tailscale du PC | page, appel, départ et pouce passent |
+| Vrai port 5443, par l'adresse Tailscale du PC | page, appel, départ et pouce passent, en HEVC dès le premier appel (2 lancements à neuf sur 2) |
 | Lanceur tué net, puis relancé avec le même profil | repart en 2 à 4 s, aucun processus oublié |
 
 En roulant et en tournant (pilote automatique), 50 ms d'aller-retour, 10 ms de gigue, qualité basse, pendant qu'un modèle LLM occupait la carte. Fenêtres de 9 s. Le jeu lui-même ne dépassait pas 13 à 24 images/s : **les images par seconde sont donc celles du jeu sur une carte pleine, pas la limite du flux**.

@@ -12,10 +12,11 @@ export class Flux {
     ui.progress = (p, ready) => this.say((this.prog = { c: 'progres', p, ready })); ui.minimap = (p) => this.plan(p);
   }
   attach(E, player, sound) {
-    Object.assign(this, { E, player, sound }); this.track = document.getElementById('view').captureStream(60).getVideoTracks()[0]; this.track.contentHint = 'motion'; this.tv?.sender.replaceTrack(this.track).then(() => this.limit()); /* le téléphone a pu appeler pendant le chargement */
+    Object.assign(this, { E, player, sound }); this.frame(this.size ?? { w: 393, h: 852, dpr: 3 }); /* avant de filmer : la fenêtre de Chrome a une hauteur impaire, et une seule image impaire suffit à perdre le HEVC */
+    this.track = document.getElementById('view').captureStream(60).getVideoTracks()[0]; this.track.contentHint = 'motion'; this.tv?.sender.replaceTrack(this.track).then(() => this.limit()); /* le téléphone a pu appeler pendant le chargement */
     E.renderer.backend.device.lost.then((i) => { window.fluxJournal?.(JSON.stringify({ carte: i.reason, detail: i.message })); setTimeout(() => location.reload(), 1500); }); /* carte graphique réinitialisée : le jeu se recharge et le téléphone rappelle */
     E.grain.value = 0; /* le grain de film change à chaque image : il coûterait du débit sans survivre à la compression */
-    sound.sink = (c) => { const d = c.createMediaStreamDestination(); this.voice = d.stream.getAudioTracks()[0]; this.ta?.sender.replaceTrack(this.voice); return d; }; if (this.size) this.frame(this.size);
+    sound.sink = (c) => { const d = c.createMediaStreamDestination(); this.voice = d.stream.getAudioTracks()[0]; this.ta?.sender.replaceTrack(this.voice); return d; };
   }
 
   // ── Liaison ──
