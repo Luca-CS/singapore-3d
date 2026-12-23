@@ -2,7 +2,7 @@
 export class Sound {
   constructor() { this.vol = 0.7; this.on = false; }
   start() {
-    if (this.on) { this.ctx.resume(); return; } const c = (this.ctx = new AudioContext()); this.on = true; this.out = c.createGain(); this.out.gain.value = this.vol; const comp = c.createDynamicsCompressor(); this.out.connect(comp); comp.connect(c.destination);
+    if (this.on) { this.ctx.resume(); return; } const c = (this.ctx = new AudioContext()); this.on = true; this.out = c.createGain(); this.out.gain.value = this.vol; const comp = c.createDynamicsCompressor(); this.out.connect(comp); comp.connect(this.sink?.(c) ?? c.destination); /* à distance, le son part avec la vidéo */
     const len = c.sampleRate * 4, b = (this.noise = c.createBuffer(1, len, c.sampleRate)), d = b.getChannelData(0); let l = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; l = l * 0.97 + w * 0.03; d[i] = w * 0.35 + l * 3; }
     const bed = (type, f, q, g) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = Math.random(); const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const gn = c.createGain(); gn.gain.value = g; s.connect(fl); fl.connect(gn); gn.connect(this.out); s.start(0, Math.random() * 3); return { f: fl.frequency, g: gn.gain }; };
     this.city = bed('lowpass', 260, 0.4, 0); this.wind = bed('bandpass', 500, 0.5, 0); this.tyre = bed('bandpass', 1700, 0.8, 0); this.rain = bed('highpass', 1600, 0.3, 0); this.leaves = bed('bandpass', 3200, 0.6, 0); this.cars = bed('lowpass', 420, 0.7, 0); this.next = 0; this.tick = 0;

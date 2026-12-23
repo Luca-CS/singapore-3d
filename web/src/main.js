@@ -9,15 +9,15 @@ import { Lanterns, Rain } from './extras.js';
 import { Sound } from './audio.js';
 import { UI } from './ui.js';
 import { Touch } from './touch.js';
-import { TOUCH } from './shared.js';
+import { FLUX, LITE, TOUCH } from './shared.js';
 
 const P = new URLSearchParams(location.search), TEST = P.has('test'); const base = new URL('./', document.baseURI).href; if (import.meta.env.PROD && location.port === '5317') globalThis.__vivant = new EventSource('__vivant'); // tient le serveur local éveillé
- const DEF = { hour: 16.2, flow: 0, weather: 'clear', view: 'first', quality: TOUCH ? 'phone' : 'high', dyn: 1, haze: 1, fov: 72, sens: 1, vol: 0.7, traffic: 1, fps: 0, full: 0 };
+ const DEF = { hour: 16.2, flow: 0, weather: 'clear', view: 'first', quality: LITE ? 'phone' : 'high', dyn: 1, haze: 1, fov: 72, sens: 1, vol: 0.7, traffic: 1, fps: 0, full: 0 };
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }; const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* stockage refusé : les réglages ne sont pas gardés */ } };
 const app = { set: { ...DEF, ...(TEST ? {} : read('sg-set', {})), full: 0 }, found: new Set(TEST ? [] : read('sg-found', [])), state: 'title', places: [], finds: [], areas: [] }; if (P.has('h')) app.set.hour = +P.get('h'); if (P.has('q')) app.set.quality = P.get('q'); if (P.has('w')) app.set.weather = P.get('w'); if (TEST) { app.set.dyn = 0; app.set.flow = 0; }
-const ui = (app.ui = new UI(app)); app.onPick = (p) => { ui.picked(p); ui.back.hidden = !app.riding; };
+const ui = (app.ui = new UI(app)); const flux = FLUX === 'hote' ? new (await import('./flux.js')).Flux(app) : null; /* jeu à distance : image et interface partent au téléphone */ app.onPick = (p) => { ui.picked(p); ui.back.hidden = !app.riding; };
 const fatal = (h, ...t) => { const d = document.createElement('div'); d.className = 'fatal'; const i = document.createElement('div'); const a = document.createElement('h1'); a.textContent = h; i.append(a, ...t.map((x) => { const p = document.createElement('p'); p.textContent = x; return p; })); d.append(i); document.body.append(d); };
-const json = async (f) => (await fetch(`${base}world/${f}.json`)).json(); const imgP = fetch(`${base}world/ground.webp`).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', ...(TOUCH ? { resizeWidth: 4096, resizeQuality: 'medium' } : {}) }));
+const json = async (f) => (await fetch(`${base}world/${f}.json`)).json(); const imgP = fetch(`${base}world/ground.webp`).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', ...(LITE ? { resizeWidth: 4096, resizeQuality: 'medium' } : {}) }));
 Promise.all([json('places'), json('finds'), json('areas'), json('ground')]).then(([a, b, c, d]) => { app.places = a; app.finds = b; app.areas = c; app.mapInfo = d; ui.map.draw(); ui.map.pick(a[0]); }); imgP.then((i) => { ui.map.img = i; ui.map.draw(); });
 
 async function boot() {
@@ -30,7 +30,7 @@ async function boot() {
   let scale = E.q.scale; app.change = (k, v) => { app.set[k] = v; apply(k, v); save('sg-set', app.set); }; for (const k of ['fov', 'sens', 'view', 'vol', 'haze', 'traffic', 'fps']) apply(k, app.set[k]);
 
   // États
-  const cv = document.getElementById('view'); const touch = new Touch(app, player); const lock = () => { if (!TEST && !TOUCH) cv.requestPointerLock?.()?.catch?.(() => {}); }; const hide = () => { ui.mapBox.hidden = true; ui.pause.hidden = true; };
+  const cv = document.getElementById('view'); const touch = flux ?? new Touch(app, player); flux?.attach(E, player, sound); const lock = () => { if (!TEST && !TOUCH) cv.requestPointerLock?.()?.catch?.(() => {}); }; const hide = () => { ui.mapBox.hidden = true; ui.pause.hidden = true; };
   const ride = () => { hide(); app.state = 'ride'; E.setShot(false); player.active = true; ui.hud.classList.remove('off'); ui.veil.classList.remove('on'); lock(); };
   app.pauseNow = () => { if (app.state !== 'ride' && app.state !== 'photo') return; app.state = 'pause'; player.active = false; player.keys.clear(); ui.hud.classList.add('off'); ui.pause.hidden = false; ui.show('set'); ui.nav.go.focus(); if (document.pointerLockElement) document.exitPointerLock(); };
   app.resume = () => { sound.start(); ride(); }; app.openMap = () => { ui.pause.hidden = true; ui.brand.hidden = true; ui.mapBox.hidden = false; app.state = 'map'; player.active = false; ui.hud.classList.add('off'); ui.back.hidden = false; ui.goT.textContent = 'Partir d\'ici'; ui.map.x = pos.x; ui.map.y = -pos.z; ui.map.z = Math.max(ui.map.z, 0.08); ui.map.draw(); if (document.pointerLockElement) document.exitPointerLock(); };
@@ -50,6 +50,7 @@ async function boot() {
   // Boucle
   let last = performance.now(), n = 0, slow = 0, acc = 0; const ft = [], cpu = [], dir = new THREE.Vector3(), orbit = { a: 0 }; const cam = E.camera; let street = { name: '', next: '' }, lastSt = '';
   const loop = () => {
+    if (flux && app.ready && !flux.on) { last = performance.now(); return; } // personne ne regarde : la carte graphique se repose
     const now = performance.now(), raw = now - last, dt = Math.min(0.1, raw / 1000); last = now; n++; if (app.state !== 'title') { ft.push(raw); if (ft.length > 6000) ft.shift(); } U.time.value += dt; pad(); touch.update();
     if (app.state === 'title' && !app.riding) { if (n % 8) return; const p = ui.map.sel ?? app.places[0]; if (p) world.update(new THREE.Vector3(p.x, 2, -p.y)); return; }
     const frozen = app.state === 'pause' || app.state === 'map'; if (frozen && app.state === 'map') return; if (!frozen && app.state !== 'load') (app.script ?? player.update.bind(player))(dt); else if (app.state === 'load') { cam.position.set(pos.x, 1.64, pos.z); cam.rotation.set(0, player.yaw, 0, 'YXZ'); }

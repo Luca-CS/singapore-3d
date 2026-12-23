@@ -1,7 +1,11 @@
 // Constantes communes au générateur et au jeu.
 export const CELL = 256;
-/** téléphone ou tablette sans souris (?tactile pour l'essayer sur un ordinateur) : commandes tactiles et mémoire réduite */
-export const TOUCH = typeof document !== 'undefined' && (new URLSearchParams(location.search).has('tactile') || (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches));
+/** jeu à distance : « hote » sur le PC qui dessine et filme (?flux), « tel » sur le téléphone qui affiche la vidéo (tel.html) ; vide sinon */
+export const FLUX = typeof document === 'undefined' ? '' : new URLSearchParams(location.search).has('flux') ? 'hote' : (document.documentElement.dataset.flux ?? '');
+/** téléphone ou tablette sans souris (?tactile pour l'essayer sur un ordinateur) : commandes tactiles */
+export const TOUCH = typeof document !== 'undefined' && (!!FLUX || new URLSearchParams(location.search).has('tactile') || (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches));
+/** le téléphone dessine lui-même la ville : qualité et textures réduites. En flux vidéo, c'est le PC qui dessine, donc non. */
+export const LITE = TOUCH && !FLUX;
 export const TILE = 1024;            // tuile de ville lointaine
 export const ORIGIN = { lon: 103.8510, lat: 1.2840 };
 export const M_LAT = 110574;

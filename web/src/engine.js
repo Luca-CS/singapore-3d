@@ -10,7 +10,7 @@ import { Cascades } from './cascades.js';
 import { cloudFn, cloudShade, lampLight, skyFn, surface } from './shaders.js';
 import { SHUT_WGSL, TAG } from './hours.js';
 import { M } from './mats.js';
-import { TOUCH } from './shared.js';
+import { LITE } from './shared.js';
 import { gi, giAt, reflectAt, Relight } from './gi.js';
 
 export const U = {
@@ -87,7 +87,7 @@ export async function createEngine(canvas, qName) {
   E.ray = uniform(new THREE.Vector3()); E.crisp = uniform(0.55); E.grain = uniform(0.5); E.sat = uniform(1.13); E.con = uniform(1.1); E.buildPost();
   E.setQuality = (name) => { E.qName = name; E.q = QUALITY[name]; E.csm.dispose(); makeShadow(); E.buildPost(); scene.traverse((o) => { if (o.material && o.receiveShadow) o.material.needsUpdate = true; }); };
   E.setScale = (s) => { E.scenePass.setResolutionScale(s); };
-  E.resize = () => { const w = E.fixed?.[0] ?? innerWidth, h = E.fixed?.[1] ?? innerHeight; renderer.setPixelRatio(E.fixed ? 1 : Math.min(devicePixelRatio, TOUCH ? 2 : 1.5)); renderer.setSize(w, h, !E.fixed); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  E.resize = () => { const w = E.fixed?.[0] ?? innerWidth, h = E.fixed?.[1] ?? innerHeight; renderer.setPixelRatio(E.fixed ? 1 : Math.min(devicePixelRatio, LITE ? 2 : 1.5)); renderer.setSize(w, h, !E.fixed); camera.aspect = w / h; camera.updateProjectionMatrix(); };
   /* L'œil s'adapte : luminance moyenne de l'image finale, lue sans attendre la carte graphique */
   const D = renderer.backend.device; E.eye = 1; E.seen = 0; const mb = D.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }), rb = D.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   const mp = D.createComputePipeline({ layout: 'auto', compute: { entryPoint: 'main', module: D.createShaderModule({ code: `@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var<storage, read_write> o: vec4<f32>;
@@ -132,7 +132,7 @@ function cloudNoise() {
 
 // ── Matières ──
 export async function loadLayers(base, onStep) {
-  const list = await (await fetch(`${base}tex/layers.json`)).json(); const N = TOUCH ? 512 : 1024, n = list.length; const make = (srgb) => { const t = new THREE.DataArrayTexture(new Uint8Array(N * N * 4 * n), N, N, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; };
+  const list = await (await fetch(`${base}tex/layers.json`)).json(); const N = LITE ? 512 : 1024, n = list.length; const make = (srgb) => { const t = new THREE.DataArrayTexture(new Uint8Array(N * N * 4 * n), N, N, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; };
   const A = make(true), B = make(false); let done = 0; const src = `onmessage=async({data})=>{const b=await createImageBitmap(await(await fetch(data.u)).blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'});const c=new OffscreenCanvas(${N},${N}),x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(b,0,0,${N},${N});const d=x.getImageData(0,0,${N},${N}).data;postMessage({i:data.i,d},[d.buffer])}`; const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
   const jobs = list.flatMap(([name], i) => [[A, i, `${name}_a`], [B, i, `${name}_n`]]); const W = Array.from({ length: 6 }, () => new Worker(url));
   await Promise.all(W.map(async (w) => { while (jobs.length) { const [t, i, f] = jobs.shift(); await new Promise((res) => { w.onmessage = ({ data }) => { t.image.data.set(data.d, i * N * N * 4); res(); }; w.postMessage({ i, u: new URL(`${base}tex/${f}.webp`, location.href).href }); }); onStep?.(++done / (n * 2)); } w.terminate(); }));
