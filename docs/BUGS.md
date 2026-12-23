@@ -386,6 +386,22 @@ Les tuiles qui quittent la sélection perdent toutes leur collision dans la mêm
 - **Contrôle ajouté** : `tactile.mjs` joue avec de vrais appuis simulés, debout et couché.
 - **Reste** : mesuré seulement sur un téléphone simulé par Chrome, avec la carte graphique du PC.
 
+### Jeu à distance : boutons en retard quand la liaison perd des paquets
+- **Vu** : à 3 % de pertes, un appui sur 40 attendait 319 ms.
+- **Cause** : le canal fiable de WebRTC ne renvoie un message isolé qu'après un long délai.
+- **Correction** : chaque ordre est numéroté et répété jusqu'à l'accusé de réception (`tel.js`, `flux.js`). Pire cas : 110 ms.
+- **Contrôle ajouté** : `flux.mjs boutons`.
+
+### Gel au premier décollage (non corrigé)
+- **Vu** : 2,6 s d'arrêt la première fois qu'on appuie sur « Voler » avec un profil de navigateur neuf, 0,1 s ensuite.
+- **Cause probable** : 31 programmes de dessin sont créés à ce moment. Le phare est attaché au vélo, que le vol masque : la liste des lumières change, donc les matières sont recompilées.
+- **Piste** : garder le phare dans la scène à intensité nulle. Non fait, le rendu étant figé. Le profil du jeu à distance a été préchauffé sur ce PC.
+- **Contrôle ajouté** : `flux.mjs envol`.
+
+### Jeu à 10 images/s quand un modèle LLM est chargé
+- **Cause** : le modèle occupe 7 Go des 8 Go de la carte ; les données du jeu font l'aller-retour avec la mémoire du PC.
+- **Réponse** : `Telephone.cmd` et le téléphone le signalent. Le jeu ne touche pas au modèle.
+
 ### Limites connues
 - **Blocage isolé, cause non trouvée** : sur 20 balades en qualité haute, trois ont eu une seule image longue (68, 115 et 245 ms). Elle ne se reproduit pas au même endroit. Le seul cas enregistré en détail (85 ms) montre le jeu et Chrome inactifs pendant que Chrome attend le signal de l'écran. L'objectif « aucun à-coup de plus de 50 ms » n'est donc pas tenu à chaque fois.
 - Quelques images de 20 à 30 ms par balade.

@@ -20,6 +20,7 @@
 | Vie au sol | passants articulés, clients attablés, vendeurs, livreurs, visages modelés, boutiques typées, vitrines animées, rideaux et étals qui suivent les heures d'ouverture (`people.js`, `head.js`, `street.js`, `hours.js`) |
 | Lumière | cycle jour et nuit, 3 cascades d'ombre, lumière indirecte par sondes, reflets de la vraie ville dans les vitres et le sol mouillé, exposition adaptée, occlusion ambiante, miroir d'eau, lampadaires, pluie ; détails et coûts dans `docs/RENDU.md` |
 | Textures | calculées par `web/pipeline/build-textures.mjs`, aucune photo |
+| À distance | le PC dessine et envoie une vidéo HEVC par WebRTC, le téléphone affiche, dessine l'interface et renvoie les gestes (`flux.js`, `tel.js`, `play/flux.mjs`) ; choix, sources et mesures dans `docs/FLUX.md` |
 
 **Données** : OpenStreetMap (ODbL, attribution dans Échap > Sources) ; trees.sg, sans licence ouverte explicite, donc **usage personnel, données non redistribuées**. Le dossier `data/` et le dossier `Builds/` ne sont ni versionnés ni publiés. Mettre le jeu en ligne demande d'abord de retirer ou de remplacer les arbres de trees.sg.
 
@@ -31,10 +32,11 @@
 - `dups.mjs` : façades superposées dans les données ;
 - `ui.mjs` et `features.mjs` : menus, photo, son, manette, collisions ;
 - `tactile.mjs` : les mêmes gestes au doigt, sur un téléphone simulé ;
+- `flux.mjs` : jeu à distance, avec un téléphone et une liaison mobile simulés (débit, délai, gigue, pertes, coupures) ;
 - `load.mjs` : temps de chargement ;
 - `shot.mjs` et `sheet.mjs` : captures.
 
-**Commandes** (dans `web/`) : `npm run world`, `npm run textures`, `npm run dev`, `npm run release`. La version jouable est dans `Builds/Web/`, on la lance avec `Jouer.cmd`. `Partager.cmd` la rend jouable depuis ses propres appareils par Tailscale, sans rien publier sur Internet.
+**Commandes** (dans `web/`) : `npm run world`, `npm run textures`, `npm run dev`, `npm run release`. La version jouable est dans `Builds/Web/`, on la lance avec `Jouer.cmd`. `Partager.cmd` la rend jouable depuis ses propres appareils par Tailscale, sans rien publier sur Internet. `Telephone.cmd` fait de même en vidéo : c'est le PC qui dessine.
 
 ---
 

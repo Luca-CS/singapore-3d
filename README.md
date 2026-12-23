@@ -2,7 +2,7 @@
 
 Singapour à vélo ou en vol libre, dans le navigateur. Toute l'île est générée depuis des données ouvertes, sans tuiles Google.
 
-**Jouer** : `Builds/Web/Jouer.cmd` (Chrome ou Edge, et Node.js).
+**Jouer** : `Builds/Web/Jouer.cmd` (Chrome ou Edge, et Node.js). **Sur téléphone, à distance** : `Builds/Web/Telephone.cmd`, voir [docs/FLUX.md](docs/FLUX.md).
 
 **Développer**, dans `web/` :
 
